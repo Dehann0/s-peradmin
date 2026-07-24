@@ -83,25 +83,29 @@ export async function listRestaurants(
 
 export async function toggleRestaurantActive(
   engine: EngineType,
-  id: string | number,
+  slug: string,
   isActive: boolean
 ): Promise<ActionResult<{ is_active: boolean }>> {
+  const targetSlug = slug?.trim();
+  if (!targetSlug) {
+    return { success: false, error: "Slug gerekli." };
+  }
+
   try {
     const supabase = getSupabase(engine);
 
-    // Prefer exact id match; never use .single() — PostgREST coerces poorly
-    // when 0/N rows come back from restaurant_settings updates.
+    // Unique slug — never rely on list index / coerced id
     const { error, count } = await supabase
       .from("restaurant_settings")
       .update({ is_active: isActive }, { count: "exact" })
-      .eq("id", id);
+      .eq("slug", targetSlug);
 
     if (error) return { success: false, error: error.message };
 
     if (count === 0) {
       return {
         success: false,
-        error: `restaurant_settings içinde id=${id} bulunamadı.`,
+        error: `restaurant_settings içinde slug="${targetSlug}" bulunamadı.`,
       };
     }
 

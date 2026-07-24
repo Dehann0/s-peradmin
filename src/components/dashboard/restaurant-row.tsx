@@ -66,7 +66,7 @@ export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
         <td className="px-5 py-4 align-middle">
           <KillSwitch
             engine={engine}
-            businessId={restaurant.id}
+            slug={restaurant.slug}
             restaurantName={restaurant.name}
             isActive={restaurant.is_active}
           />

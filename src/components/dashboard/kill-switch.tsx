@@ -14,14 +14,14 @@ import { cn } from "@/lib/utils";
 
 type KillSwitchProps = {
   engine: EngineType;
-  businessId: string | number;
+  slug: string;
   restaurantName: string;
   isActive: boolean;
 };
 
 export function KillSwitch({
   engine,
-  businessId,
+  slug,
   restaurantName,
   isActive,
 }: KillSwitchProps) {
@@ -33,11 +33,12 @@ export function KillSwitch({
   }, [isActive]);
 
   function handleToggle(next: boolean) {
+    // Optimistic UI — green/red instantly
     const previous = checked;
     setChecked(next);
 
     startTransition(async () => {
-      const result = await toggleRestaurantActive(engine, businessId, next);
+      const result = await toggleRestaurantActive(engine, slug, next);
 
       if (!result.success) {
         setChecked(previous);
