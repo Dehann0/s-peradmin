@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import {
   getEngineStatus,
   getSupabase,
@@ -12,18 +11,27 @@ export type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string };
 
-function normalizeRestaurant(row: Record<string, unknown>): RestaurantSettings {
+function normalizeRestaurant(
+  row: Record<string, unknown>,
+  dbType: EngineType
+): RestaurantSettings {
   const name =
     (row.name as string) ||
     (row.restaurant_name as string) ||
     (row.business_name as string) ||
     "İsimsiz";
 
+  const businessId =
+    (row.business_id as string | number | undefined) ??
+    (row.id as string | number);
+
   return {
     id: row.id as string | number,
+    business_id: businessId,
     name,
     slug: String(row.slug ?? ""),
     is_active: Boolean(row.is_active ?? true),
+    db_type: dbType,
     video_url: (row.video_url as string | null) ?? null,
     created_at: (row.created_at as string | null) ?? null,
   };
@@ -48,7 +56,6 @@ export async function listRestaurants(
       .order("name", { ascending: true });
 
     if (error) {
-      // Some DBs may order by restaurant_name instead of name
       const fallback = await supabase
         .from("restaurant_settings")
         .select("*")
@@ -61,7 +68,7 @@ export async function listRestaurants(
       return {
         success: true,
         data: (fallback.data ?? []).map((row) =>
-          normalizeRestaurant(row as Record<string, unknown>)
+          normalizeRestaurant(row as Record<string, unknown>, engine)
         ),
       };
     }
@@ -69,7 +76,7 @@ export async function listRestaurants(
     return {
       success: true,
       data: (data ?? []).map((row) =>
-        normalizeRestaurant(row as Record<string, unknown>)
+        normalizeRestaurant(row as Record<string, unknown>, engine)
       ),
     };
   } catch (err) {
@@ -77,47 +84,6 @@ export async function listRestaurants(
       success: false,
       error:
         err instanceof Error ? err.message : "Dükkanlar yüklenemedi.",
-    };
-  }
-}
-
-export async function toggleRestaurantActive(
-  engine: EngineType,
-  slug: string,
-  isActive: boolean
-): Promise<ActionResult<{ is_active: boolean }>> {
-  const targetSlug = slug?.trim();
-  if (!targetSlug) {
-    return { success: false, error: "Slug gerekli." };
-  }
-
-  try {
-    const supabase = getSupabase(engine);
-
-    // Unique slug — never rely on list index / coerced id
-    const { error, count } = await supabase
-      .from("restaurant_settings")
-      .update({ is_active: isActive }, { count: "exact" })
-      .eq("slug", targetSlug);
-
-    if (error) return { success: false, error: error.message };
-
-    if (count === 0) {
-      return {
-        success: false,
-        error: `restaurant_settings içinde slug="${targetSlug}" bulunamadı.`,
-      };
-    }
-
-    revalidatePath("/");
-    return { success: true, data: { is_active: isActive } };
-  } catch (err) {
-    return {
-      success: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : "Kill-switch güncellenemedi.",
     };
   }
 }

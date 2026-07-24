@@ -22,7 +22,8 @@ type RestaurantRowProps = {
 
 export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
   const [qrOpen, setQrOpen] = useState(false);
-  const menuUrl = getMenuUrl(engine, restaurant.slug);
+  const dbType = restaurant.db_type ?? engine;
+  const menuUrl = getMenuUrl(dbType, restaurant.slug);
 
   return (
     <>
@@ -65,8 +66,9 @@ export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
 
         <td className="px-5 py-4 align-middle">
           <KillSwitch
-            engine={engine}
             slug={restaurant.slug}
+            businessId={restaurant.business_id ?? restaurant.id}
+            dbType={dbType}
             restaurantName={restaurant.name}
             isActive={restaurant.is_active}
           />
@@ -97,7 +99,7 @@ export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
         onOpenChange={setQrOpen}
         restaurantName={restaurant.name}
         slug={restaurant.slug}
-        engine={engine}
+        engine={dbType}
       />
     </>
   );

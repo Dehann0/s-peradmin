@@ -8,20 +8,21 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { toggleRestaurantActive } from "@/app/actions/restaurants";
-import type { EngineType } from "@/lib/engines";
+import type { DbType } from "@/types/business";
 import { cn } from "@/lib/utils";
 
 type KillSwitchProps = {
-  engine: EngineType;
   slug: string;
+  businessId: string | number;
+  dbType: DbType;
   restaurantName: string;
   isActive: boolean;
 };
 
 export function KillSwitch({
-  engine,
   slug,
+  businessId,
+  dbType,
   restaurantName,
   isActive,
 }: KillSwitchProps) {
@@ -38,19 +39,42 @@ export function KillSwitch({
     setChecked(next);
 
     startTransition(async () => {
-      const result = await toggleRestaurantActive(engine, slug, next);
+      try {
+        const res = await fetch("/api/toggle-license", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            slug,
+            business_id: businessId,
+            is_active: next,
+            db_type: dbType,
+          }),
+        });
 
-      if (!result.success) {
+        const json = (await res.json()) as {
+          success: boolean;
+          error?: string;
+          is_active?: boolean;
+        };
+
+        if (!res.ok || !json.success) {
+          setChecked(previous);
+          toast.error(json.error || "Lisans güncellenemedi.");
+          return;
+        }
+
+        setChecked(Boolean(json.is_active ?? next));
+        toast.success(
+          next
+            ? `${restaurantName} aktif — menü açık.`
+            : `${restaurantName} pasif — menü kilitli.`
+        );
+      } catch (err) {
         setChecked(previous);
-        toast.error(result.error);
-        return;
+        toast.error(
+          err instanceof Error ? err.message : "İstek gönderilemedi."
+        );
       }
-
-      toast.success(
-        next
-          ? `${restaurantName} aktif — menü açık.`
-          : `${restaurantName} pasif — menü kilitli.`
-      );
     });
   }
 
@@ -73,7 +97,9 @@ export function KillSwitch({
           </div>
         </TooltipTrigger>
         <TooltipContent>
-          {checked ? "Aktif — pasife al" : "Pasif — aktife al"}
+          {checked
+            ? `Aktif (${dbType}) — pasife al`
+            : `Pasif (${dbType}) — aktife al`}
         </TooltipContent>
       </Tooltip>
       <span
