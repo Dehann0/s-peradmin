@@ -85,23 +85,28 @@ export async function toggleRestaurantActive(
   engine: EngineType,
   id: string | number,
   isActive: boolean
-): Promise<ActionResult<RestaurantSettings>> {
+): Promise<ActionResult<{ is_active: boolean }>> {
   try {
     const supabase = getSupabase(engine);
-    const { data, error } = await supabase
+
+    // Prefer exact id match; never use .single() — PostgREST coerces poorly
+    // when 0/N rows come back from restaurant_settings updates.
+    const { error, count } = await supabase
       .from("restaurant_settings")
-      .update({ is_active: isActive })
-      .eq("id", id)
-      .select("*")
-      .single();
+      .update({ is_active: isActive }, { count: "exact" })
+      .eq("id", id);
 
     if (error) return { success: false, error: error.message };
 
+    if (count === 0) {
+      return {
+        success: false,
+        error: `restaurant_settings içinde id=${id} bulunamadı.`,
+      };
+    }
+
     revalidatePath("/");
-    return {
-      success: true,
-      data: normalizeRestaurant(data as Record<string, unknown>),
-    };
+    return { success: true, data: { is_active: isActive } };
   } catch (err) {
     return {
       success: false,
