@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getMenuUrl, type EngineType } from "@/lib/engines";
 import { getSupabase } from "@/lib/supabase";
 import { STOCK_VIDEOS, type CreateBusinessPayload } from "@/types/business";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 
@@ -38,10 +39,66 @@ function validate(body: Body): string | null {
   return null;
 }
 
+function stepError(
+  step: string,
+  error: string,
+  extra?: Record<string, unknown>
+) {
+  return NextResponse.json(
+    {
+      success: false,
+      step,
+      error,
+      ...extra,
+    },
+    { status: 400 }
+  );
+}
+
+async function rollback(
+  supabase: SupabaseClient,
+  opts: {
+    userId: string | null;
+    businessId: string | null;
+    settingsInserted: boolean;
+    businessesInserted: boolean;
+    adminLinked: boolean;
+  }
+) {
+  const { userId, businessId, settingsInserted, businessesInserted, adminLinked } =
+    opts;
+
+  try {
+    if (adminLinked && businessId) {
+      await supabase
+        .from("admin_businesses")
+        .delete()
+        .eq("business_id", businessId);
+    }
+    if (settingsInserted && businessId) {
+      await supabase
+        .from("restaurant_settings")
+        .delete()
+        .eq("business_id", businessId);
+    }
+    if (businessesInserted && businessId) {
+      await supabase.from("businesses").delete().eq("id", businessId);
+    }
+    if (userId) {
+      await supabase.auth.admin.deleteUser(userId);
+    }
+  } catch {
+    // best-effort cleanup
+  }
+}
+
 /**
- * Creates auth user + restaurant_settings + admin_businesses link.
- * SAFE: only INSERT into allowed tables. Never DROP/ALTER.
- * business_id = auth user id (required NOT NULL).
+ * Create flow (FK-safe order):
+ * 1) auth.users
+ * 2) businesses  ← parent of restaurant_settings.business_id
+ * 3) restaurant_settings
+ * 4) admin_businesses
+ * Never DROP/ALTER.
  */
 export async function POST(request: Request) {
   let body: Body;
@@ -50,17 +107,14 @@ export async function POST(request: Request) {
     body = (await request.json()) as Body;
   } catch {
     return NextResponse.json(
-      { success: false, error: "Geçersiz JSON gövdesi." },
+      { success: false, step: "parse", error: "Geçersiz JSON gövdesi." },
       { status: 400 }
     );
   }
 
   const validationError = validate(body);
   if (validationError) {
-    return NextResponse.json(
-      { success: false, error: validationError },
-      { status: 400 }
-    );
+    return stepError("validate", validationError);
   }
 
   const engine = body.engine;
@@ -76,12 +130,16 @@ export async function POST(request: Request) {
   const video_url =
     engine === "manual" && body.video_url ? body.video_url : null;
 
-  let createdUserId: string | null = null;
+  let userId: string | null = null;
+  let businessId: string | null = null;
+  let businessesInserted = false;
+  let settingsInserted = false;
+  let adminLinked = false;
 
   try {
     const supabase = getSupabase(engine);
 
-    // a) Auth user
+    // ─── STEP 1: Auth user ───────────────────────────────────────
     const { data: authData, error: authError } =
       await supabase.auth.admin.createUser({
         email,
@@ -95,24 +153,78 @@ export async function POST(request: Request) {
       });
 
     if (authError) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: authError.message || "Kullanıcı oluşturulamadı.",
-        },
-        { status: 400 }
+      return stepError(
+        "auth.createUser",
+        authError.message || "Kullanıcı oluşturulamadı."
       );
     }
 
-    // business_id MUST be set — prefer auth user id, else generate UUID
-    const userId = authData.user?.id || randomUUID();
-    createdUserId = authData.user?.id ?? null;
+    userId = authData.user?.id || null;
+    businessId = userId || randomUUID();
 
-    // b) restaurant_settings insert — business_id is NOT NULL
-    const settingsPayload: Record<string, unknown> = {
-      business_id: userId,
+    if (!userId) {
+      // Auth returned no id — still proceed with generated businessId,
+      // but we cannot link auth cleanup later.
+      userId = businessId;
+    }
+
+    // ─── STEP 2: businesses (MUST be first — FK parent) ──────────
+    const businessPayload = {
+      id: businessId,
       name,
       slug,
+    };
+
+    let businessRow: Record<string, unknown> | null = null;
+
+    {
+      const { data, error } = await supabase
+        .from("businesses")
+        .insert(businessPayload)
+        .select("*")
+        .maybeSingle();
+
+      if (error) {
+        // Fallback: some schemas use business_id instead of id
+        const alt = await supabase
+          .from("businesses")
+          .insert({
+            business_id: businessId,
+            name,
+            slug,
+          })
+          .select("*")
+          .maybeSingle();
+
+        if (alt.error) {
+          await rollback(supabase, {
+            userId,
+            businessId,
+            settingsInserted,
+            businessesInserted,
+            adminLinked,
+          });
+          return stepError(
+            "businesses.insert",
+            `businesses tablosuna kayıt atılamadı: ${error.message} | fallback: ${alt.error.message}`,
+            { businessId, attempted: ["id", "business_id"] }
+          );
+        }
+
+        businessRow = (alt.data as Record<string, unknown>) ?? null;
+      } else {
+        businessRow = (data as Record<string, unknown>) ?? null;
+      }
+    }
+
+    businessesInserted = true;
+
+    // ─── STEP 3: restaurant_settings (after businesses FK) ───────
+    const settingsPayload: Record<string, unknown> = {
+      business_id: businessId,
+      slug,
+      name,
+      restaurant_name: name,
       is_active: true,
       primary_color,
       secondary_color,
@@ -125,55 +237,108 @@ export async function POST(request: Request) {
       settingsPayload.video_url = video_url;
     }
 
-    const { data: business, error: businessError } = await supabase
-      .from("restaurant_settings")
-      .insert(settingsPayload)
-      .select("*")
-      .single();
+    let settingsRow: Record<string, unknown> | null = null;
 
-    if (businessError || !business) {
-      if (createdUserId) {
-        await supabase.auth.admin.deleteUser(createdUserId);
-        createdUserId = null;
-      }
-
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            businessError?.message ||
-            "restaurant_settings kaydı oluşturulamadı.",
-        },
-        { status: 400 }
-      );
-    }
-
-    // c) admin_businesses — pair user_id ↔ business_id (same UUID)
-    const { error: linkError } = await supabase.from("admin_businesses").insert({
-      user_id: userId,
-      business_id: userId,
-    });
-
-    if (linkError) {
-      await supabase
+    {
+      const { data, error } = await supabase
         .from("restaurant_settings")
-        .delete()
-        .eq("business_id", userId);
-      if (createdUserId) {
-        await supabase.auth.admin.deleteUser(createdUserId);
-        createdUserId = null;
-      }
+        .insert(settingsPayload)
+        .select("*")
+        .maybeSingle();
 
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            linkError.message ||
-            "admin_businesses eşleştirmesi oluşturulamadı.",
-        },
-        { status: 400 }
-      );
+      if (error) {
+        // Retry without restaurant_name if column doesn't exist
+        if (/restaurant_name/i.test(error.message)) {
+          delete settingsPayload.restaurant_name;
+          const retry = await supabase
+            .from("restaurant_settings")
+            .insert(settingsPayload)
+            .select("*")
+            .maybeSingle();
+
+          if (retry.error) {
+            await rollback(supabase, {
+              userId,
+              businessId,
+              settingsInserted,
+              businessesInserted,
+              adminLinked,
+            });
+            return stepError(
+              "restaurant_settings.insert",
+              retry.error.message,
+              { businessId }
+            );
+          }
+          settingsRow = (retry.data as Record<string, unknown>) ?? null;
+        } else if (/column .*name/i.test(error.message)) {
+          // Schema uses restaurant_name only
+          delete settingsPayload.name;
+          const retry = await supabase
+            .from("restaurant_settings")
+            .insert(settingsPayload)
+            .select("*")
+            .maybeSingle();
+
+          if (retry.error) {
+            await rollback(supabase, {
+              userId,
+              businessId,
+              settingsInserted,
+              businessesInserted,
+              adminLinked,
+            });
+            return stepError(
+              "restaurant_settings.insert",
+              retry.error.message,
+              { businessId }
+            );
+          }
+          settingsRow = (retry.data as Record<string, unknown>) ?? null;
+        } else {
+          await rollback(supabase, {
+            userId,
+            businessId,
+            settingsInserted,
+            businessesInserted,
+            adminLinked,
+          });
+          return stepError(
+            "restaurant_settings.insert",
+            error.message,
+            { businessId }
+          );
+        }
+      } else {
+        settingsRow = (data as Record<string, unknown>) ?? null;
+      }
     }
+
+    settingsInserted = true;
+
+    // ─── STEP 4: admin_businesses link ───────────────────────────
+    {
+      const { error } = await supabase.from("admin_businesses").insert({
+        user_id: userId,
+        business_id: businessId,
+      });
+
+      if (error) {
+        await rollback(supabase, {
+          userId,
+          businessId,
+          settingsInserted,
+          businessesInserted,
+          adminLinked,
+        });
+        return stepError("admin_businesses.insert", error.message, {
+          userId,
+          businessId,
+        });
+      }
+    }
+
+    adminLinked = true;
 
     const menuUrl = getMenuUrl(engine, slug);
 
@@ -181,28 +346,36 @@ export async function POST(request: Request) {
       success: true,
       data: {
         userId,
-        businessId: userId,
+        businessId,
         menuUrl,
-        restaurant: business,
+        business: businessRow,
+        restaurant: settingsRow,
       },
     });
   } catch (err) {
-    if (createdUserId) {
-      try {
-        const supabase = getSupabase(engine);
-        await supabase.auth.admin.deleteUser(createdUserId);
-      } catch {
-        // ignore cleanup failure
-      }
+    try {
+      const supabase = getSupabase(engine);
+      await rollback(supabase, {
+        userId,
+        businessId,
+        settingsInserted,
+        businessesInserted,
+        adminLinked,
+      });
+    } catch {
+      // ignore
     }
 
     return NextResponse.json(
       {
         success: false,
+        step: "unexpected",
         error:
           err instanceof Error
             ? err.message
             : "İşletme oluşturulurken beklenmeyen hata.",
+        businessId,
+        userId,
       },
       { status: 500 }
     );

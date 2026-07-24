@@ -114,11 +114,15 @@ export function BusinessFormDialog({
       const json = (await res.json()) as {
         success: boolean;
         error?: string;
+        step?: string;
         data?: { menuUrl: string };
       };
 
       if (!res.ok || !json.success) {
-        toast.error(json.error || "İşletme oluşturulamadı.");
+        const detail = json.step
+          ? `[${json.step}] ${json.error || "İşletme oluşturulamadı."}`
+          : json.error || "İşletme oluşturulamadı.";
+        toast.error(detail);
         return;
       }
 

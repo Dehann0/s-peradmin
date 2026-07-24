@@ -2,11 +2,11 @@
 -- Bilişimci Panel — GÜVENLİK NOTU
 -- ═══════════════════════════════════════════════════════════════
 -- Bu panel CANLI tablolarda DROP / ALTER YAPMAZ.
--- Yalnızca mevcut tablolar üzerinde:
---   • restaurant_settings  → SELECT, INSERT, UPDATE(is_active)
---   • admin_businesses     → INSERT (user_id ↔ business_id)
---   • auth.users           → auth.admin.createUser
+-- Yeni işletme oluşturma sırası (FK güvenli):
+--   1) auth.users              → auth.admin.createUser
+--   2) businesses              → INSERT (FK parent)
+--   3) restaurant_settings     → INSERT / SELECT / UPDATE(is_active)
+--   4) admin_businesses        → INSERT (user_id ↔ business_id)
 --
 -- C# fırın/kasa bot tablolarına DOKUNULMAZ.
--- Şema değişikliği gerekiyorsa DBA / manuel migration ile yapılır.
 -- ═══════════════════════════════════════════════════════════════
