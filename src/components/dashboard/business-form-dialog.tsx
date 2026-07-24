@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -14,195 +14,264 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createBusiness, updateBusiness } from "@/app/actions/businesses";
-import type { Business, BusinessFormValues } from "@/types/business";
-import { slugify } from "@/lib/utils";
+import { QrCodeDialog } from "@/components/dashboard/qr-code-dialog";
+import { ENGINE_LABELS, type EngineType } from "@/lib/engines";
+import { cn, slugify } from "@/lib/utils";
+import { STOCK_VIDEOS } from "@/types/business";
 
 type BusinessFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  business?: Business | null;
+  defaultEngine?: EngineType;
+  onCreated?: () => void;
 };
 
-const emptyForm: BusinessFormValues = {
-  restaurant_name: "",
+type FormState = {
+  engine: EngineType;
+  name: string;
+  slug: string;
+  email: string;
+  password: string;
+  video_url: string;
+};
+
+const emptyForm: FormState = {
+  engine: "manual",
+  name: "",
   slug: "",
-  client_supabase_url: "",
-  client_supabase_anon_key: "",
-  license_end_date: "",
+  email: "",
+  password: "",
+  video_url: STOCK_VIDEOS[0],
 };
-
-function toDateInputValue(iso: string) {
-  try {
-    return new Date(iso).toISOString().slice(0, 10);
-  } catch {
-    return "";
-  }
-}
 
 export function BusinessFormDialog({
   open,
   onOpenChange,
-  business,
+  defaultEngine = "manual",
+  onCreated,
 }: BusinessFormDialogProps) {
-  const isEdit = Boolean(business);
-  const [form, setForm] = useState<BusinessFormValues>(emptyForm);
+  const [form, setForm] = useState<FormState>({
+    ...emptyForm,
+    engine: defaultEngine,
+  });
   const [slugTouched, setSlugTouched] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, setIsPending] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [createdSlug, setCreatedSlug] = useState("");
+  const [createdName, setCreatedName] = useState("");
+  const [createdEngine, setCreatedEngine] = useState<EngineType>("manual");
 
   useEffect(() => {
     if (!open) return;
+    setForm({ ...emptyForm, engine: defaultEngine });
+    setSlugTouched(false);
+  }, [open, defaultEngine]);
 
-    if (business) {
-      setForm({
-        restaurant_name: business.restaurant_name,
-        slug: business.slug,
-        client_supabase_url: business.client_supabase_url,
-        client_supabase_anon_key: business.client_supabase_anon_key,
-        license_end_date: toDateInputValue(business.license_end_date),
-      });
-      setSlugTouched(true);
-    } else {
-      setForm(emptyForm);
-      setSlugTouched(false);
-    }
-  }, [open, business]);
-
-  function updateField<K extends keyof BusinessFormValues>(
-    key: K,
-    value: BusinessFormValues[K]
-  ) {
+  function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => {
       const next = { ...prev, [key]: value };
-      if (key === "restaurant_name" && !slugTouched && !isEdit) {
+      if (key === "name" && !slugTouched) {
         next.slug = slugify(String(value));
       }
       return next;
     });
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setIsPending(true);
 
-    startTransition(async () => {
-      const result = isEdit && business
-        ? await updateBusiness(business.id, form)
-        : await createBusiness(form);
+    try {
+      const res = await fetch("/api/create-business", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          engine: form.engine,
+          name: form.name,
+          slug: form.slug,
+          email: form.email,
+          password: form.password,
+          video_url:
+            form.engine === "manual" ? form.video_url : undefined,
+        }),
+      });
 
-      if (!result.success) {
-        toast.error(result.error);
+      const json = (await res.json()) as {
+        success: boolean;
+        error?: string;
+        data?: { menuUrl: string };
+      };
+
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "İşletme oluşturulamadı.");
         return;
       }
 
-      toast.success(
-        isEdit ? "Restaurant updated successfully." : "Restaurant registered."
-      );
+      toast.success("İşletme ve kullanıcı başarıyla oluşturuldu.");
+      setCreatedName(form.name.trim());
+      setCreatedSlug(form.slug.trim().toLowerCase());
+      setCreatedEngine(form.engine);
       onOpenChange(false);
-    });
+      onCreated?.();
+      setQrOpen(true);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "İstek gönderilemedi."
+      );
+    } finally {
+      setIsPending(false);
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {isEdit ? "Edit Restaurant" : "Register Restaurant"}
-          </DialogTitle>
-          <DialogDescription>
-            Connect a tenant Supabase project and set the license window for
-            this restaurant.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Yeni İşletme Ekle</DialogTitle>
+            <DialogDescription>
+              Hedef veritabanında auth kullanıcısı, restaurant_settings ve
+              admin_businesses kaydı oluşturulur.
+            </DialogDescription>
+          </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="restaurant_name">Restaurant Name</Label>
-            <Input
-              id="restaurant_name"
-              placeholder="Ağrı Et Evi"
-              value={form.restaurant_name}
-              onChange={(e) => updateField("restaurant_name", e.target.value)}
-              required
-            />
-          </div>
+          <form onSubmit={handleSubmit} className="grid gap-4">
+            <div className="grid gap-2">
+              <Label>İşletme Türü</Label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {(["manual", "integrated"] as EngineType[]).map((engine) => (
+                  <button
+                    key={engine}
+                    type="button"
+                    onClick={() => updateField("engine", engine)}
+                    className={cn(
+                      "rounded-xl border px-3 py-3 text-left text-sm transition-all",
+                      form.engine === engine
+                        ? "border-primary/40 bg-primary/10 text-foreground shadow-[0_0_20px_rgba(61,214,198,0.12)]"
+                        : "border-border bg-muted/30 text-muted-foreground hover:bg-accent"
+                    )}
+                  >
+                    <span className="block font-medium text-foreground">
+                      {ENGINE_LABELS[engine]}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {engine === "manual"
+                        ? "Patiswiss tipi · qr.erp12van.com"
+                        : "ERP12 · menu.erp12van.com"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="slug">Slug</Label>
-            <Input
-              id="slug"
-              placeholder="agri-et-evi"
-              value={form.slug}
-              onChange={(e) => {
-                setSlugTouched(true);
-                updateField("slug", e.target.value.toLowerCase());
-              }}
-              required
-            />
-            <p className="text-xs text-muted-foreground">
-              Public menu URL: grandera.menu/{form.slug || "slug"}
-            </p>
-          </div>
+            <div className="grid gap-2">
+              <Label htmlFor="name">Dükkan Adı</Label>
+              <Input
+                id="name"
+                placeholder="Patiswiss Van"
+                value={form.name}
+                onChange={(e) => updateField("name", e.target.value)}
+                required
+              />
+            </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="client_supabase_url">Client Supabase URL</Label>
-            <Input
-              id="client_supabase_url"
-              placeholder="https://xxxx.supabase.co"
-              value={form.client_supabase_url}
-              onChange={(e) =>
-                updateField("client_supabase_url", e.target.value)
-              }
-              required
-            />
-          </div>
+            <div className="grid gap-2">
+              <Label htmlFor="slug">URL Slug</Label>
+              <Input
+                id="slug"
+                placeholder="patiswiss-van"
+                value={form.slug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  updateField("slug", e.target.value.toLowerCase());
+                }}
+                required
+              />
+              <p className="text-xs text-muted-foreground">
+                Menü URL:{" "}
+                {form.engine === "manual"
+                  ? "qr.erp12van.com"
+                  : "menu.erp12van.com"}
+                /{form.slug || "slug"}
+              </p>
+            </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="client_supabase_anon_key">
-              Client Supabase Anon Key
-            </Label>
-            <Input
-              id="client_supabase_anon_key"
-              type="password"
-              placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-              value={form.client_supabase_anon_key}
-              onChange={(e) =>
-                updateField("client_supabase_anon_key", e.target.value)
-              }
-              required
-              autoComplete="off"
-            />
-          </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="email">Müşteri E-Posta</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="owner@ornek.com"
+                  value={form.email}
+                  onChange={(e) => updateField("email", e.target.value)}
+                  required
+                  autoComplete="off"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="password">Şifre</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="••••••••"
+                  value={form.password}
+                  onChange={(e) => updateField("password", e.target.value)}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                />
+              </div>
+            </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="license_end_date">License End Date</Label>
-            <Input
-              id="license_end_date"
-              type="date"
-              value={form.license_end_date}
-              onChange={(e) =>
-                updateField("license_end_date", e.target.value)
-              }
-              required
-              className="[color-scheme:dark]"
-            />
-          </div>
+            <div className="grid gap-2">
+              <Label htmlFor="video_url">Stok Video</Label>
+              <select
+                id="video_url"
+                disabled={form.engine !== "manual"}
+                value={form.video_url}
+                onChange={(e) => updateField("video_url", e.target.value)}
+                className={cn(
+                  "flex h-10 w-full rounded-lg border border-input bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
+                )}
+              >
+                {STOCK_VIDEOS.map((video) => (
+                  <option key={video} value={video}>
+                    {video}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                Yalnızca Manuel SaaS tipinde aktif. Entegrasyonlu seçiliyken
+                devre dışı.
+              </p>
+            </div>
 
-          <DialogFooter className="pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={isPending}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isPending}>
-              {isPending && <Loader2 className="size-4 animate-spin" />}
-              {isEdit ? "Save Changes" : "Register"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={isPending}
+              >
+                İptal
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                {isPending && <Loader2 className="size-4 animate-spin" />}
+                İşletmeyi Oluştur
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <QrCodeDialog
+        open={qrOpen}
+        onOpenChange={setQrOpen}
+        restaurantName={createdName}
+        slug={createdSlug}
+        engine={createdEngine}
+      />
+    </>
   );
 }

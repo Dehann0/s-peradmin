@@ -1,44 +1,34 @@
-# Bilişimci Panel — Super Admin
+# Bilişimci Panel — Hibrit Super Admin
 
-Central license and orchestration hub for the multi-tenant QR Menu SaaS.
-Connects to the **Master Central Supabase** project and manages the `businesses` registry.
+İki ayrı Supabase motorunu (Manuel SaaS + Entegrasyonlu ERP12) aynı panelden yönetir.
 
-## Features
+## Güvenlik
 
-- Restaurant list with license status and countdown
-- Add / edit restaurant (name, slug, tenant Supabase URL + anon key, license end date)
-- Master kill-switch (`is_active`) to lock/unlock live QR menus
-- License alerts for expired or ≤15-day windows
-- Client-side QR generator + PNG download (`https://grandera.menu/{slug}`)
+- Canlı tablolara **DROP / ALTER yapılmaz**
+- Yalnızca `restaurant_settings`, `admin_businesses` ve `auth.users` üzerinde güvenli SELECT / INSERT / UPDATE (`is_active`)
+- C# fırın/kasa bot tablolarına dokunulmaz
 
-## Setup
-
-1. Copy env file and fill Master Supabase credentials:
+## Ortam değişkenleri
 
 ```bash
 cp .env.example .env.local
 ```
 
-2. Ensure the `businesses` table exists (see `supabase/schema.sql`).
+| Değişken | Motor |
+|---|---|
+| `MANUAL_SUPABASE_URL` + `MANUAL_SUPABASE_SERVICE_ROLE` | Manuel SaaS |
+| `INTEGRATED_SUPABASE_URL` + `INTEGRATED_SUPABASE_SERVICE_ROLE` | Entegrasyonlu ERP12 |
 
-3. Install & run:
+## Çalıştırma
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+## Özellikler
 
-## Environment
-
-| Variable | Description |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Master Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Master anon key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Recommended for server-side admin CRUD |
-| `NEXT_PUBLIC_MENU_BASE_URL` | QR base URL (default `https://grandera.menu`) |
-
-## Stack
-
-Next.js (App Router) · Tailwind CSS · Shadcn-style UI · Supabase · qrcode.react · date-fns · Sonner
+- Sekmeli dükkan listesi (Manuel / Entegrasyonlu)
+- Lisans kill-switch (`restaurant_settings.is_active`)
+- Add Restaurant → `auth.admin.createUser` + `restaurant_settings` + `admin_businesses`
+- QR: Manuel → `https://qr.erp12van.com/[slug]` · Entegre → `https://menu.erp12van.com/[slug]`

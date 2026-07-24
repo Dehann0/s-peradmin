@@ -8,16 +8,19 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { toggleBusinessActive } from "@/app/actions/businesses";
+import { toggleRestaurantActive } from "@/app/actions/restaurants";
+import type { EngineType } from "@/lib/engines";
 import { cn } from "@/lib/utils";
 
 type KillSwitchProps = {
-  businessId: number;
+  engine: EngineType;
+  businessId: string | number;
   restaurantName: string;
   isActive: boolean;
 };
 
 export function KillSwitch({
+  engine,
   businessId,
   restaurantName,
   isActive,
@@ -34,7 +37,7 @@ export function KillSwitch({
     setChecked(next);
 
     startTransition(async () => {
-      const result = await toggleBusinessActive(businessId, next);
+      const result = await toggleRestaurantActive(engine, businessId, next);
 
       if (!result.success) {
         setChecked(previous);
@@ -44,8 +47,8 @@ export function KillSwitch({
 
       toast.success(
         next
-          ? `${restaurantName} unlocked — menu is live.`
-          : `${restaurantName} locked — menu disabled.`
+          ? `${restaurantName} aktif — menü açık.`
+          : `${restaurantName} pasif — menü kilitli.`
       );
     });
   }
@@ -57,19 +60,19 @@ export function KillSwitch({
           <div
             className={cn(
               "rounded-full p-0.5 transition-opacity",
-              isPending && "opacity-60 pointer-events-none"
+              isPending && "pointer-events-none opacity-60"
             )}
           >
             <Switch
               checked={checked}
               onCheckedChange={handleToggle}
               disabled={isPending}
-              aria-label={`Kill-switch for ${restaurantName}`}
+              aria-label={`${restaurantName} lisans anahtarı`}
             />
           </div>
         </TooltipTrigger>
         <TooltipContent>
-          {checked ? "Live — click to lock menu" : "Locked — click to unlock"}
+          {checked ? "Aktif — pasife al" : "Pasif — aktife al"}
         </TooltipContent>
       </Tooltip>
       <span
@@ -78,7 +81,7 @@ export function KillSwitch({
           checked ? "text-success" : "text-destructive"
         )}
       >
-        {checked ? "Live" : "Locked"}
+        {checked ? "Aktif" : "Pasif"}
       </span>
     </div>
   );

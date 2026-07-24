@@ -1,79 +1,48 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Pencil, QrCode, Trash2, ExternalLink } from "lucide-react";
-import { toast } from "sonner";
-import type { Business } from "@/types/business";
-import {
-  cn,
-  getLicenseStatus,
-  getMenuUrl,
-} from "@/lib/utils";
+import { useState } from "react";
+import { QrCode, ExternalLink } from "lucide-react";
+import type { RestaurantSettings } from "@/types/business";
+import { getMenuUrl, type EngineType } from "@/lib/engines";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { KillSwitch } from "@/components/dashboard/kill-switch";
-import { LicenseBadge } from "@/components/dashboard/license-badge";
 import { QrCodeDialog } from "@/components/dashboard/qr-code-dialog";
-import { BusinessFormDialog } from "@/components/dashboard/business-form-dialog";
-import { deleteBusiness } from "@/app/actions/businesses";
 
 type RestaurantRowProps = {
-  business: Business;
+  restaurant: RestaurantSettings;
+  engine: EngineType;
 };
 
-export function RestaurantRow({ business }: RestaurantRowProps) {
-  const [editOpen, setEditOpen] = useState(false);
+export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
   const [qrOpen, setQrOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [isPending, startTransition] = useTransition();
-  const status = getLicenseStatus(business.license_end_date);
-  const menuUrl = getMenuUrl(business.slug);
-
-  function handleDelete() {
-    startTransition(async () => {
-      const result = await deleteBusiness(business.id);
-      if (!result.success) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(`${business.restaurant_name} removed.`);
-      setDeleteOpen(false);
-    });
-  }
+  const menuUrl = getMenuUrl(engine, restaurant.slug);
 
   return (
     <>
       <tr
         className={cn(
           "group border-b border-border/60 transition-colors last:border-0",
-          status === "expired" && "bg-destructive/[0.04]",
-          status === "expiring" && "bg-warning/[0.03]",
-          !business.is_active && "opacity-75"
+          !restaurant.is_active && "opacity-75"
         )}
       >
         <td className="px-5 py-4 align-middle">
           <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-foreground">
-                {business.restaurant_name}
+                {restaurant.name}
               </span>
-              {!business.is_active && (
-                <Badge variant="destructive">Locked</Badge>
+              {!restaurant.is_active && (
+                <Badge variant="destructive">Pasif</Badge>
+              )}
+              {restaurant.video_url && (
+                <Badge variant="muted">{restaurant.video_url}</Badge>
               )}
             </div>
             <a
@@ -82,28 +51,24 @@ export function RestaurantRow({ business }: RestaurantRowProps) {
               rel="noopener noreferrer"
               className="inline-flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-primary"
             >
-              /{business.slug}
+              /{restaurant.slug}
               <ExternalLink className="size-3" />
             </a>
           </div>
         </td>
 
         <td className="hidden px-5 py-4 align-middle md:table-cell">
-          <LicenseBadge licenseEndDate={business.license_end_date} />
-        </td>
-
-        <td className="px-5 py-4 align-middle md:hidden">
-          <LicenseBadge
-            licenseEndDate={business.license_end_date}
-            compact
-          />
+          <code className="rounded bg-muted px-2 py-1 text-xs text-muted-foreground">
+            {menuUrl.replace(/^https?:\/\//, "")}
+          </code>
         </td>
 
         <td className="px-5 py-4 align-middle">
           <KillSwitch
-            businessId={business.id}
-            restaurantName={business.restaurant_name}
-            isActive={business.is_active}
+            engine={engine}
+            businessId={restaurant.id}
+            restaurantName={restaurant.name}
+            isActive={restaurant.is_active}
           />
         </td>
 
@@ -118,77 +83,22 @@ export function RestaurantRow({ business }: RestaurantRowProps) {
                   className="gap-1.5"
                 >
                   <QrCode className="size-3.5" />
-                  <span className="hidden sm:inline">Generate QR</span>
+                  <span className="hidden sm:inline">QR Oluştur</span>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Generate menu QR code</TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => setEditOpen(true)}
-                >
-                  <Pencil className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Edit restaurant</TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => setDeleteOpen(true)}
-                  className="text-destructive hover:text-destructive"
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Delete restaurant</TooltipContent>
+              <TooltipContent>Dinamik menü QR kodu</TooltipContent>
             </Tooltip>
           </div>
         </td>
       </tr>
 
-      <BusinessFormDialog
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        business={business}
-      />
-
       <QrCodeDialog
         open={qrOpen}
         onOpenChange={setQrOpen}
-        restaurantName={business.restaurant_name}
-        slug={business.slug}
+        restaurantName={restaurant.name}
+        slug={restaurant.slug}
+        engine={engine}
       />
-
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete restaurant?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently removes{" "}
-              <strong>{business.restaurant_name}</strong> from the master
-              registry. Their tenant Supabase project is not deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              disabled={isPending}
-              className="bg-destructive/90 text-white hover:bg-destructive"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

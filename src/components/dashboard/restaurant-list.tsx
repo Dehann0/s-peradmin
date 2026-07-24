@@ -1,155 +1,243 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Search, Store } from "lucide-react";
-import type { Business } from "@/types/business";
-import { getLicenseStatus } from "@/lib/utils";
+import { useRouter } from "next/navigation";
+import { AlertCircle, Plus, Search, Store } from "lucide-react";
+import type { RestaurantSettings } from "@/types/business";
+import type { EngineType } from "@/lib/engines";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
 import { RestaurantRow } from "@/components/dashboard/restaurant-row";
 import { BusinessFormDialog } from "@/components/dashboard/business-form-dialog";
 
-type RestaurantListProps = {
-  businesses: Business[];
+type EngineBucket = {
+  restaurants: RestaurantSettings[];
+  error: string | null;
 };
 
-export function RestaurantList({ businesses }: RestaurantListProps) {
+type HybridRestaurantListProps = {
+  manual: EngineBucket;
+  integrated: EngineBucket;
+};
+
+function EngineTable({
+  engine,
+  restaurants,
+  error,
+  emptyHint,
+}: {
+  engine: EngineType;
+  restaurants: RestaurantSettings[];
+  error: string | null;
+  emptyHint: string;
+}) {
   const [query, setQuery] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return businesses;
-    return businesses.filter(
-      (b) =>
-        b.restaurant_name.toLowerCase().includes(q) ||
-        b.slug.toLowerCase().includes(q)
+    if (!q) return restaurants;
+    return restaurants.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q)
     );
-  }, [businesses, query]);
+  }, [restaurants, query]);
+
+  if (error) {
+    return (
+      <div className="flex items-start gap-3 px-5 py-8">
+        <AlertCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
+        <div>
+          <p className="font-medium text-destructive">Bağlantı / sorgu hatası</p>
+          <p className="mt-1 text-sm text-muted-foreground">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="border-b border-border/60 px-5 pb-4">
+        <div className="relative max-w-sm">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="İsim veya slug ara…"
+            className="pl-9"
+          />
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 px-5 py-16 text-center">
+          <div className="flex size-12 items-center justify-center rounded-2xl border border-border bg-muted/50">
+            <Store className="size-5 text-muted-foreground" />
+          </div>
+          <div>
+            <p className="font-medium">
+              {restaurants.length === 0 ? "Kayıt yok" : "Eşleşme yok"}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{emptyHint}</p>
+          </div>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left">
+            <thead>
+              <tr className="border-y border-border/70 bg-muted/30 text-xs uppercase tracking-wider text-muted-foreground">
+                <th className="px-5 py-3 font-medium">Dükkan</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">
+                  Menü URL
+                </th>
+                <th className="px-5 py-3 text-center font-medium">
+                  Lisans Kill-Switch
+                </th>
+                <th className="px-5 py-3 text-right font-medium">Aksiyon</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((restaurant) => (
+                <RestaurantRow
+                  key={`${engine}-${restaurant.id}`}
+                  restaurant={restaurant}
+                  engine={engine}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function HybridRestaurantList({
+  manual,
+  integrated,
+}: HybridRestaurantListProps) {
+  const router = useRouter();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [defaultEngine, setDefaultEngine] = useState<EngineType>("manual");
+  const [tab, setTab] = useState<EngineType>("manual");
+
+  function openCreate(engine: EngineType) {
+    setDefaultEngine(engine);
+    setCreateOpen(true);
+  }
 
   return (
     <>
       <Card>
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle className="text-lg">Restaurants</CardTitle>
+            <CardTitle className="text-lg">Hibrit Dükkan Yönetimi</CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">
-              Master registry for all tenant QR menus
+              Manuel SaaS ve Entegrasyonlu ERP12 veritabanları — aynı panelden
             </p>
           </div>
-
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search name or slug…"
-                className="pl-9"
-              />
-            </div>
-            <Button onClick={() => setCreateOpen(true)} className="shrink-0">
-              <Plus className="size-4" />
-              Add Restaurant
-            </Button>
-          </div>
+          <Button
+            onClick={() => openCreate(tab)}
+            className="shrink-0 self-start sm:self-auto"
+          >
+            <Plus className="size-4" />
+            Add Restaurant
+          </Button>
         </CardHeader>
 
         <CardContent className="px-0 pb-0">
-          {filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-3 px-5 py-16 text-center">
-              <div className="flex size-12 items-center justify-center rounded-2xl border border-border bg-muted/50">
-                <Store className="size-5 text-muted-foreground" />
-              </div>
-              <div>
-                <p className="font-medium">
-                  {businesses.length === 0
-                    ? "No restaurants registered yet"
-                    : "No matches found"}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {businesses.length === 0
-                    ? "Register the first tenant to start orchestrating licenses."
-                    : "Try a different search term."}
-                </p>
-              </div>
-              {businesses.length === 0 && (
-                <Button onClick={() => setCreateOpen(true)} className="mt-2">
-                  <Plus className="size-4" />
-                  Register Restaurant
-                </Button>
-              )}
+          <Tabs
+            value={tab}
+            onValueChange={(v) => setTab(v as EngineType)}
+            className="gap-0"
+          >
+            <div className="px-5 pb-4">
+              <TabsList className="w-full max-w-full flex-wrap sm:w-fit">
+                <TabsTrigger value="manual" className="gap-2">
+                  Manuel SaaS
+                  <Badge variant="secondary" className="text-[10px]">
+                    {manual.restaurants.length}
+                  </Badge>
+                </TabsTrigger>
+                <TabsTrigger value="integrated" className="gap-2">
+                  Entegrasyonlu
+                  <Badge variant="secondary" className="text-[10px]">
+                    {integrated.restaurants.length}
+                  </Badge>
+                </TabsTrigger>
+              </TabsList>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {tab === "manual"
+                  ? "Patiswiss vb. · MANUAL DB · qr.erp12van.com"
+                  : "Tamara vb. · INTEGRATED DB · menu.erp12van.com"}
+              </p>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left">
-                <thead>
-                  <tr className="border-y border-border/70 bg-muted/30 text-xs uppercase tracking-wider text-muted-foreground">
-                    <th className="px-5 py-3 font-medium">Restaurant</th>
-                    <th className="px-5 py-3 font-medium">License</th>
-                    <th className="px-5 py-3 font-medium text-center">
-                      Kill Switch
-                    </th>
-                    <th className="px-5 py-3 font-medium text-right">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((business) => (
-                    <RestaurantRow key={business.id} business={business} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+
+            <TabsContent value="manual">
+              <EngineTable
+                engine="manual"
+                restaurants={manual.restaurants}
+                error={manual.error}
+                emptyHint="Manuel SaaS dükkanı eklemek için Add Restaurant kullanın."
+              />
+            </TabsContent>
+
+            <TabsContent value="integrated">
+              <EngineTable
+                engine="integrated"
+                restaurants={integrated.restaurants}
+                error={integrated.error}
+                emptyHint="Entegrasyonlu dükkan eklemek için Add Restaurant kullanın."
+              />
+            </TabsContent>
+          </Tabs>
         </CardContent>
       </Card>
 
-      <BusinessFormDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <BusinessFormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        defaultEngine={defaultEngine}
+        onCreated={() => router.refresh()}
+      />
     </>
   );
 }
 
-export function DashboardStats({ businesses }: { businesses: Business[] }) {
-  const total = businesses.length;
-  const live = businesses.filter((b) => b.is_active).length;
-  const locked = total - live;
-  const expiring = businesses.filter(
-    (b) => getLicenseStatus(b.license_end_date) === "expiring"
-  ).length;
-  const expired = businesses.filter(
-    (b) => getLicenseStatus(b.license_end_date) === "expired"
-  ).length;
+export function DashboardStats({
+  manual,
+  integrated,
+}: HybridRestaurantListProps) {
+  const all = [...manual.restaurants, ...integrated.restaurants];
+  const live = all.filter((r) => r.is_active).length;
+  const locked = all.length - live;
 
   const stats = [
     {
-      label: "Total Tenants",
-      value: total,
-      hint: "Registered restaurants",
+      label: "Toplam Dükkan",
+      value: all.length,
+      hint: `${manual.restaurants.length} manuel · ${integrated.restaurants.length} entegre`,
       accent: "text-foreground",
     },
     {
-      label: "Live Menus",
+      label: "Lisans Aktif",
       value: live,
-      hint: "Kill-switch unlocked",
+      hint: "Kill-switch açık",
       accent: "text-success",
     },
     {
-      label: "Locked",
+      label: "Lisans Pasif",
       value: locked,
-      hint: "Kill-switch engaged",
+      hint: "Kill-switch kapalı",
       accent: "text-destructive",
     },
     {
-      label: "License Alerts",
-      value: expiring + expired,
-      hint:
-        expired > 0
-          ? `${expired} expired · ${expiring} soon`
-          : `${expiring} expiring ≤15 days`,
-      accent: expired > 0 ? "text-destructive" : "text-warning",
+      label: "Motorlar",
+      value: 2,
+      hint: "MANUAL + INTEGRATED",
+      accent: "text-primary",
     },
   ];
 
@@ -161,7 +249,9 @@ export function DashboardStats({ businesses }: { businesses: Business[] }) {
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {stat.label}
             </p>
-            <p className={`text-3xl font-semibold tracking-tight ${stat.accent}`}>
+            <p
+              className={`text-3xl font-semibold tracking-tight ${stat.accent}`}
+            >
               {stat.value}
             </p>
             <p className="text-xs text-muted-foreground">{stat.hint}</p>

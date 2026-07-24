@@ -1,30 +1,37 @@
-export type Business = {
-  id: number;
-  restaurant_name: string;
+import type { EngineType } from "@/lib/engines";
+
+export type RestaurantSettings = {
+  id: string | number;
+  name: string;
   slug: string;
-  client_supabase_url: string;
-  client_supabase_anon_key: string;
-  license_end_date: string;
   is_active: boolean;
+  video_url?: string | null;
+  created_at?: string | null;
 };
 
-export type BusinessInsert = {
-  restaurant_name: string;
+export type CreateBusinessPayload = {
+  engine: EngineType;
+  name: string;
   slug: string;
-  client_supabase_url: string;
-  client_supabase_anon_key: string;
-  license_end_date: string;
-  is_active?: boolean;
+  email: string;
+  password: string;
+  video_url?: string;
 };
 
-export type BusinessUpdate = Partial<BusinessInsert> & {
-  is_active?: boolean;
+export type CreateBusinessResult = {
+  userId: string;
+  businessId: string | number;
+  menuUrl: string;
 };
 
-export type BusinessFormValues = {
-  restaurant_name: string;
-  slug: string;
-  client_supabase_url: string;
-  client_supabase_anon_key: string;
-  license_end_date: string;
-};
+export const STOCK_VIDEOS = [
+  "doner.mp4",
+  "kahvalti.mp4",
+  "pide-pizza.mp4",
+  "steakhouse.mp4",
+  "tatli-pasta.mp4",
+  "kafe-kahve.mp4",
+  "balik-restoran.mp4",
+] as const;
+
+export type StockVideo = (typeof STOCK_VIDEOS)[number];

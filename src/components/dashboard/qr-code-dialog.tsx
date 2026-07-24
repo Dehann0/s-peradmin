@@ -12,13 +12,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { getMenuUrl } from "@/lib/utils";
+import { getMenuUrl, type EngineType } from "@/lib/engines";
 
 type QrCodeDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   restaurantName: string;
   slug: string;
+  engine: EngineType;
 };
 
 export function QrCodeDialog({
@@ -26,9 +27,10 @@ export function QrCodeDialog({
   onOpenChange,
   restaurantName,
   slug,
+  engine,
 }: QrCodeDialogProps) {
   const canvasWrapRef = useRef<HTMLDivElement>(null);
-  const menuUrl = getMenuUrl(slug);
+  const menuUrl = getMenuUrl(engine, slug);
 
   function handleDownload() {
     const canvas = canvasWrapRef.current?.querySelector("canvas");
@@ -44,10 +46,11 @@ export function QrCodeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>QR Code — {restaurantName}</DialogTitle>
+          <DialogTitle>QR Kod — {restaurantName}</DialogTitle>
           <DialogDescription>
-            Scan to open the public menu. Download a high-resolution PNG for
-            print.
+            {engine === "manual"
+              ? "Manuel SaaS menü adresi"
+              : "Entegrasyonlu ERP12 menü adresi"}
           </DialogDescription>
         </DialogHeader>
 
@@ -70,20 +73,20 @@ export function QrCodeDialog({
             href={menuUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+            className="inline-flex items-center gap-1.5 break-all text-center text-sm text-primary hover:underline"
           >
             {menuUrl}
-            <ExternalLink className="size-3.5" />
+            <ExternalLink className="size-3.5 shrink-0" />
           </a>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
+            Kapat
           </Button>
           <Button onClick={handleDownload}>
             <Download className="size-4" />
-            Download PNG
+            PNG Olarak İndir
           </Button>
         </DialogFooter>
       </DialogContent>
