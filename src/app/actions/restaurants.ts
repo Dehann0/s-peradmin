@@ -12,7 +12,7 @@ export type ActionResult<T = void> =
   | { success: false; error: string };
 
 const LIST_COLUMNS =
-  "business_id, slug, name, is_active, video_url, created_at";
+  "business_id, slug, name, is_active, video_url, primary_color, secondary_color, instagram_url, phone, wifi_password, created_at";
 
 function normalizeRestaurant(
   row: Record<string, unknown>,
@@ -40,6 +40,11 @@ function normalizeRestaurant(
     db_type: dbType,
     target_db: dbType,
     video_url: (row.video_url as string | null) ?? null,
+    primary_color: (row.primary_color as string | null) ?? null,
+    secondary_color: (row.secondary_color as string | null) ?? null,
+    instagram_url: (row.instagram_url as string | null) ?? null,
+    phone: (row.phone as string | null) ?? null,
+    wifi_password: (row.wifi_password as string | null) ?? null,
     created_at: (row.created_at as string | null) ?? null,
   };
 }

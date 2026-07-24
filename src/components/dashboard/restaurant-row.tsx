@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { QrCode, ExternalLink } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { QrCode, ExternalLink, Pencil, Trash2 } from "lucide-react";
 import type { RestaurantSettings } from "@/types/business";
 import { getMenuUrl, type EngineType } from "@/lib/engines";
 import { cn } from "@/lib/utils";
@@ -14,16 +15,38 @@ import {
 } from "@/components/ui/tooltip";
 import { KillSwitch } from "@/components/dashboard/kill-switch";
 import { QrCodeDialog } from "@/components/dashboard/qr-code-dialog";
+import { EditBusinessDialog } from "@/components/dashboard/edit-business-dialog";
+import { DeleteBusinessDialog } from "@/components/dashboard/delete-business-dialog";
 
 type RestaurantRowProps = {
   restaurant: RestaurantSettings;
   engine: EngineType;
 };
 
+function shortVideoLabel(videoUrl: string | null | undefined): string | null {
+  if (!videoUrl) return null;
+  try {
+    if (videoUrl.includes("/")) {
+      return decodeURIComponent(videoUrl.split("/").pop() || videoUrl);
+    }
+    return videoUrl;
+  } catch {
+    return videoUrl;
+  }
+}
+
 export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
+  const router = useRouter();
   const [qrOpen, setQrOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const targetDb = restaurant.target_db ?? restaurant.db_type ?? engine;
   const menuUrl = getMenuUrl(targetDb, restaurant.slug);
+  const videoLabel = shortVideoLabel(restaurant.video_url);
+
+  function refresh() {
+    router.refresh();
+  }
 
   return (
     <>
@@ -42,9 +65,7 @@ export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
               {!restaurant.is_active && (
                 <Badge variant="destructive">Pasif</Badge>
               )}
-              {restaurant.video_url && (
-                <Badge variant="muted">{restaurant.video_url}</Badge>
-              )}
+              {videoLabel && <Badge variant="muted">{videoLabel}</Badge>}
             </div>
             <a
               href={menuUrl}
@@ -85,10 +106,38 @@ export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
                   className="gap-1.5"
                 >
                   <QrCode className="size-3.5" />
-                  <span className="hidden sm:inline">QR Oluştur</span>
+                  <span className="hidden sm:inline">QR</span>
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Dinamik menü QR kodu</TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setEditOpen(true)}
+                  className="border-primary/30 text-primary hover:bg-primary/10"
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>İşletmeyi düzenle</TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setDeleteOpen(true)}
+                  className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>İşletmeyi sil</TooltipContent>
             </Tooltip>
           </div>
         </td>
@@ -100,6 +149,20 @@ export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
         restaurantName={restaurant.name}
         slug={restaurant.slug}
         engine={targetDb}
+      />
+
+      <EditBusinessDialog
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        restaurant={restaurant}
+        onUpdated={refresh}
+      />
+
+      <DeleteBusinessDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        restaurant={restaurant}
+        onDeleted={refresh}
       />
     </>
   );

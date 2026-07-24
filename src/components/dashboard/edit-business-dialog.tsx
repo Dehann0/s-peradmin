@@ -1,0 +1,286 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import {
+  STOCK_VIDEOS,
+  type DbType,
+  type RestaurantSettings,
+} from "@/types/business";
+
+type EditBusinessDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  restaurant: RestaurantSettings | null;
+  onUpdated?: () => void;
+};
+
+type FormState = {
+  name: string;
+  video_url: string;
+  primary_color: string;
+  secondary_color: string;
+  instagram_url: string;
+  phone: string;
+  wifi_password: string;
+};
+
+function extractVideoFile(videoUrl: string | null | undefined): string {
+  if (!videoUrl) return STOCK_VIDEOS[0].file;
+  try {
+    if (videoUrl.includes("/")) {
+      const last = videoUrl.split("/").pop() || "";
+      return decodeURIComponent(last) || STOCK_VIDEOS[0].file;
+    }
+    return videoUrl;
+  } catch {
+    return STOCK_VIDEOS[0].file;
+  }
+}
+
+export function EditBusinessDialog({
+  open,
+  onOpenChange,
+  restaurant,
+  onUpdated,
+}: EditBusinessDialogProps) {
+  const [form, setForm] = useState<FormState>({
+    name: "",
+    video_url: STOCK_VIDEOS[0].file,
+    primary_color: "#4c7a70",
+    secondary_color: "#4A5D4E",
+    instagram_url: "",
+    phone: "",
+    wifi_password: "",
+  });
+  const [isPending, setIsPending] = useState(false);
+
+  useEffect(() => {
+    if (!open || !restaurant) return;
+    setForm({
+      name: restaurant.name ?? "",
+      video_url: extractVideoFile(restaurant.video_url),
+      primary_color: restaurant.primary_color || "#4c7a70",
+      secondary_color: restaurant.secondary_color || "#4A5D4E",
+      instagram_url: restaurant.instagram_url || "",
+      phone: restaurant.phone || "",
+      wifi_password: restaurant.wifi_password || "",
+    });
+  }, [open, restaurant]);
+
+  function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!restaurant) return;
+    setIsPending(true);
+
+    const dbType: DbType =
+      restaurant.target_db ?? restaurant.db_type ?? "manual";
+
+    try {
+      const res = await fetch("/api/update-business", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          business_id: restaurant.business_id,
+          slug: restaurant.slug,
+          db_type: dbType,
+          name: form.name,
+          primary_color: form.primary_color,
+          secondary_color: form.secondary_color,
+          video_url: dbType === "manual" ? form.video_url : undefined,
+          instagram_url: form.instagram_url || null,
+          phone: form.phone || null,
+          wifi_password: form.wifi_password || null,
+        }),
+      });
+
+      const json = (await res.json()) as {
+        success: boolean;
+        error?: string;
+        step?: string;
+      };
+
+      if (!res.ok || !json.success) {
+        toast.error(
+          json.step
+            ? `[${json.step}] ${json.error || "Güncellenemedi."}`
+            : json.error || "Güncellenemedi."
+        );
+        return;
+      }
+
+      toast.success("İşletme güncellendi.");
+      onOpenChange(false);
+      onUpdated?.();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "İstek gönderilemedi."
+      );
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  if (!restaurant) return null;
+
+  const dbType = restaurant.target_db ?? restaurant.db_type;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>İşletme Düzenle</DialogTitle>
+          <DialogDescription>
+            {restaurant.name} · /{restaurant.slug} · {dbType}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="grid gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor="edit_name">Dükkan Adı</Label>
+            <Input
+              id="edit_name"
+              value={form.name}
+              onChange={(e) => updateField("name", e.target.value)}
+              required
+            />
+          </div>
+
+          {dbType === "manual" && (
+            <div className="grid gap-2">
+              <Label htmlFor="edit_video_url">Stok Video</Label>
+              <select
+                id="edit_video_url"
+                value={form.video_url}
+                onChange={(e) => updateField("video_url", e.target.value)}
+                className={cn(
+                  "flex h-10 w-full rounded-lg border border-input bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30"
+                )}
+              >
+                {STOCK_VIDEOS.map((video) => (
+                  <option key={video.file} value={video.file}>
+                    {video.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
+            <p className="text-sm font-medium">Müşteri Özelleştirme</p>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="edit_primary_color">Birincil Renk</Label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={form.primary_color}
+                    onChange={(e) =>
+                      updateField("primary_color", e.target.value)
+                    }
+                    className="h-10 w-12 cursor-pointer rounded-md border border-input bg-transparent p-1"
+                  />
+                  <Input
+                    id="edit_primary_color"
+                    value={form.primary_color}
+                    onChange={(e) =>
+                      updateField("primary_color", e.target.value)
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="edit_secondary_color">İkincil Renk</Label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={form.secondary_color}
+                    onChange={(e) =>
+                      updateField("secondary_color", e.target.value)
+                    }
+                    className="h-10 w-12 cursor-pointer rounded-md border border-input bg-transparent p-1"
+                  />
+                  <Input
+                    id="edit_secondary_color"
+                    value={form.secondary_color}
+                    onChange={(e) =>
+                      updateField("secondary_color", e.target.value)
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="edit_instagram_url">Instagram Adresi</Label>
+              <Input
+                id="edit_instagram_url"
+                type="url"
+                placeholder="https://instagram.com/..."
+                value={form.instagram_url}
+                onChange={(e) => updateField("instagram_url", e.target.value)}
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="edit_phone">Telefon Numarası</Label>
+                <Input
+                  id="edit_phone"
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => updateField("phone", e.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit_wifi_password">Wi-Fi Şifresi</Label>
+                <Input
+                  id="edit_wifi_password"
+                  value={form.wifi_password}
+                  onChange={(e) =>
+                    updateField("wifi_password", e.target.value)
+                  }
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={isPending}
+            >
+              İptal
+            </Button>
+            <Button type="submit" disabled={isPending}>
+              {isPending && <Loader2 className="size-4 animate-spin" />}
+              Kaydet
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -12,6 +12,11 @@ export type RestaurantSettings = {
   db_type: DbType;
   target_db: DbType;
   video_url?: string | null;
+  primary_color?: string | null;
+  secondary_color?: string | null;
+  instagram_url?: string | null;
+  phone?: string | null;
+  wifi_password?: string | null;
   created_at?: string | null;
 };
 

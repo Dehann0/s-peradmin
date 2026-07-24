@@ -1,0 +1,230 @@
+import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { getSupabase } from "@/lib/supabase";
+import type { DbType } from "@/types/business";
+
+export const runtime = "nodejs";
+
+type DeleteBody = {
+  business_id: string;
+  slug?: string;
+  db_type: DbType;
+  user_id?: string | null;
+};
+
+function isDbType(value: unknown): value is DbType {
+  return value === "manual" || value === "integrated";
+}
+
+export async function POST(request: Request) {
+  return handleDelete(request);
+}
+
+export async function DELETE(request: Request) {
+  return handleDelete(request);
+}
+
+async function handleDelete(request: Request) {
+  let body: DeleteBody;
+
+  try {
+    body = (await request.json()) as DeleteBody;
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "Geçersiz JSON gövdesi." },
+      { status: 400 }
+    );
+  }
+
+  const businessId = String(body.business_id ?? "").trim();
+  const slug = String(body.slug ?? "").trim();
+  const dbType = body.db_type;
+  let userId = body.user_id ? String(body.user_id).trim() : "";
+
+  if (!isDbType(dbType)) {
+    return NextResponse.json(
+      { success: false, error: "db_type 'manual' veya 'integrated' olmalı." },
+      { status: 400 }
+    );
+  }
+
+  if (!businessId && !slug) {
+    return NextResponse.json(
+      { success: false, error: "business_id veya slug zorunlu." },
+      { status: 400 }
+    );
+  }
+
+  const steps: Record<string, string | boolean> = {};
+
+  try {
+    const supabase = getSupabase(dbType);
+
+    // Resolve user_id from admin_businesses if not provided
+    if (!userId && businessId) {
+      const { data: link } = await supabase
+        .from("admin_businesses")
+        .select("user_id")
+        .eq("business_id", businessId)
+        .maybeSingle();
+
+      if (link?.user_id) {
+        userId = String(link.user_id);
+      } else {
+        // Create flow often uses same UUID for user + business
+        userId = businessId;
+      }
+    }
+
+    // a) restaurant_settings
+    {
+      let deleted = false;
+      if (businessId) {
+        const { error, count } = await supabase
+          .from("restaurant_settings")
+          .delete({ count: "exact" })
+          .eq("business_id", businessId);
+        if (error) {
+          return NextResponse.json(
+            {
+              success: false,
+              step: "restaurant_settings.delete",
+              error: error.message,
+            },
+            { status: 400 }
+          );
+        }
+        deleted = (count ?? 0) > 0;
+      }
+      if (!deleted && slug) {
+        const { error, count } = await supabase
+          .from("restaurant_settings")
+          .delete({ count: "exact" })
+          .eq("slug", slug);
+        if (error) {
+          return NextResponse.json(
+            {
+              success: false,
+              step: "restaurant_settings.delete.slug",
+              error: error.message,
+            },
+            { status: 400 }
+          );
+        }
+        deleted = (count ?? 0) > 0;
+      }
+      steps.restaurant_settings = deleted ? "deleted" : "not_found";
+    }
+
+    // b) admin_businesses
+    {
+      let deleted = false;
+      if (businessId) {
+        const { error, count } = await supabase
+          .from("admin_businesses")
+          .delete({ count: "exact" })
+          .eq("business_id", businessId);
+        if (error) {
+          return NextResponse.json(
+            {
+              success: false,
+              step: "admin_businesses.delete",
+              error: error.message,
+              steps,
+            },
+            { status: 400 }
+          );
+        }
+        deleted = (count ?? 0) > 0;
+      }
+      steps.admin_businesses = deleted ? "deleted" : "not_found";
+    }
+
+    // c) businesses (FK parent — last among tables)
+    {
+      let deleted = false;
+      if (businessId) {
+        const byId = await supabase
+          .from("businesses")
+          .delete({ count: "exact" })
+          .eq("id", businessId);
+
+        if (!byId.error && (byId.count ?? 0) > 0) {
+          deleted = true;
+        } else {
+          const byBiz = await supabase
+            .from("businesses")
+            .delete({ count: "exact" })
+            .eq("business_id", businessId);
+          if (byBiz.error) {
+            return NextResponse.json(
+              {
+                success: false,
+                step: "businesses.delete",
+                error: byBiz.error.message,
+                steps,
+              },
+              { status: 400 }
+            );
+          }
+          deleted = (byBiz.count ?? 0) > 0;
+        }
+      }
+      if (!deleted && slug) {
+        const bySlug = await supabase
+          .from("businesses")
+          .delete({ count: "exact" })
+          .eq("slug", slug);
+        if (bySlug.error) {
+          return NextResponse.json(
+            {
+              success: false,
+              step: "businesses.delete.slug",
+              error: bySlug.error.message,
+              steps,
+            },
+            { status: 400 }
+          );
+        }
+        deleted = (bySlug.count ?? 0) > 0;
+      }
+      steps.businesses = deleted ? "deleted" : "not_found";
+    }
+
+    // d) Auth user — Manual SaaS only
+    if (dbType === "manual" && userId) {
+      const { error: authError } =
+        await supabase.auth.admin.deleteUser(userId);
+      if (authError) {
+        steps.auth_user = `failed: ${authError.message}`;
+        // Don't fail the whole delete if tables are cleaned — report warning
+      } else {
+        steps.auth_user = "deleted";
+      }
+    } else {
+      steps.auth_user = "skipped";
+    }
+
+    revalidatePath("/");
+
+    return NextResponse.json({
+      success: true,
+      db_type: dbType,
+      business_id: businessId,
+      slug,
+      user_id: userId || null,
+      steps,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        success: false,
+        step: "unexpected",
+        error:
+          err instanceof Error ? err.message : "İşletme silinemedi.",
+        steps,
+      },
+      { status: 500 }
+    );
+  }
+}
