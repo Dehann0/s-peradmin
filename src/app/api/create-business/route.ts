@@ -2,7 +2,11 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { getMenuUrl, type EngineType } from "@/lib/engines";
 import { getSupabase } from "@/lib/supabase";
-import { STOCK_VIDEOS, type CreateBusinessPayload } from "@/types/business";
+import {
+  STOCK_VIDEO_FILES,
+  buildStockVideoPublicUrl,
+  type CreateBusinessPayload,
+} from "@/types/business";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
@@ -32,7 +36,7 @@ function validate(body: Body): string | null {
     return "Şifre en az 6 karakter olmalı.";
   }
   if (body.engine === "manual" && body.video_url) {
-    if (!STOCK_VIDEOS.includes(body.video_url as (typeof STOCK_VIDEOS)[number])) {
+    if (!STOCK_VIDEO_FILES.includes(body.video_url as (typeof STOCK_VIDEO_FILES)[number])) {
       return "Geçersiz stok video seçimi.";
     }
   }
@@ -127,8 +131,18 @@ export async function POST(request: Request) {
   const instagram_url = body.instagram_url?.trim() || null;
   const phone = body.phone?.trim() || null;
   const wifi_password = body.wifi_password?.trim() || null;
-  const video_url =
+  const videoFile =
     engine === "manual" && body.video_url ? body.video_url : null;
+
+  // Full public URL for Manual SaaS bucket (restaurant-assets)
+  let video_url: string | null = null;
+  if (videoFile) {
+    const manualBase =
+      process.env.MANUAL_SUPABASE_URL?.replace(/\/$/, "") || "";
+    video_url = manualBase
+      ? buildStockVideoPublicUrl(manualBase, videoFile)
+      : videoFile;
+  }
 
   let userId: string | null = null;
   let businessId: string | null = null;

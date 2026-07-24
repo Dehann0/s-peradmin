@@ -46,7 +46,7 @@ const emptyForm: FormState = {
   slug: "",
   email: "",
   password: "",
-  video_url: STOCK_VIDEOS[0],
+  video_url: STOCK_VIDEOS[0].file,
   primary_color: "#4c7a70",
   secondary_color: "#4A5D4E",
   instagram_url: "",
@@ -255,8 +255,8 @@ export function BusinessFormDialog({
                 )}
               >
                 {STOCK_VIDEOS.map((video) => (
-                  <option key={video} value={video}>
-                    {video}
+                  <option key={video.file} value={video.file}>
+                    {video.label}
                   </option>
                 ))}
               </select>

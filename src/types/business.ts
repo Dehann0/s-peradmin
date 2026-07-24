@@ -46,13 +46,38 @@ export type ToggleLicensePayload = {
 };
 
 export const STOCK_VIDEOS = [
-  "doner.mp4",
-  "kahvalti.mp4",
-  "pide-pizza.mp4",
-  "steakhouse.mp4",
-  "tatli-pasta.mp4",
-  "kafe-kahve.mp4",
-  "balik-restoran.mp4",
+  { file: "ates.mp4", label: "Ateş & Izgara" },
+  { file: "balik-restoran.mp4", label: "Balık Restoranı" },
+  { file: "beyti.mp4", label: "Beyti & Kebap" },
+  { file: "fastfood-burger.mp4", label: "Fastfood & Burger" },
+  { file: "hero (1).mp4", label: "Hero Varsayılan" },
+  { file: "kafe-kahve.mp4", label: "Kafe & Kahve 1" },
+  { file: "kahvalti.mp4", label: "Kahvaltı 1" },
+  { file: "kahvalti2.mp4", label: "Kahvaltı 2" },
+  { file: "kahve.mp4", label: "Kahve 2" },
+  { file: "makarna.mp4", label: "Makarna & İtalyan" },
+  { file: "modern.mp4", label: "Modern Kafe" },
+  { file: "pide-pizza.mp4", label: "Pide & Pizza 1" },
+  { file: "pide-pizza2.mp4", label: "Pide & Pizza 2" },
+  { file: "pide-pizza3.mp4", label: "Pide & Pizza 3" },
+  { file: "steakhouse.mp4", label: "Steakhouse & Et" },
+  { file: "tatli (1).mp4", label: "Tatlı 1" },
+  { file: "tatli-pasta.mp4", label: "Tatlı & Pasta" },
 ] as const;
 
-export type StockVideo = (typeof STOCK_VIDEOS)[number];
+export type StockVideoFile = (typeof STOCK_VIDEOS)[number]["file"];
+
+export const STOCK_VIDEO_FILES: StockVideoFile[] = STOCK_VIDEOS.map((v) => v.file);
+
+/** Build public URL for restaurant-assets bucket (Manual SaaS). */
+export function buildStockVideoPublicUrl(
+  supabaseUrl: string,
+  fileName: string
+): string {
+  const base = supabaseUrl.replace(/\/$/, "");
+  const encoded = fileName
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return `${base}/storage/v1/object/public/restaurant-assets/${encoded}`;
+}
