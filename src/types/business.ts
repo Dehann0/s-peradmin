@@ -22,6 +22,11 @@ export type CreateBusinessPayload = {
   email: string;
   password: string;
   video_url?: string;
+  primary_color?: string;
+  secondary_color?: string;
+  instagram_url?: string;
+  phone?: string;
+  wifi_password?: string;
 };
 
 export type CreateBusinessResult = {

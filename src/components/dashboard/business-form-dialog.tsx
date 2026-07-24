@@ -33,6 +33,11 @@ type FormState = {
   email: string;
   password: string;
   video_url: string;
+  primary_color: string;
+  secondary_color: string;
+  instagram_url: string;
+  phone: string;
+  wifi_password: string;
 };
 
 const emptyForm: FormState = {
@@ -42,6 +47,11 @@ const emptyForm: FormState = {
   email: "",
   password: "",
   video_url: STOCK_VIDEOS[0],
+  primary_color: "#4c7a70",
+  secondary_color: "#4A5D4E",
+  instagram_url: "",
+  phone: "",
+  wifi_password: "",
 };
 
 export function BusinessFormDialog({
@@ -93,6 +103,11 @@ export function BusinessFormDialog({
           password: form.password,
           video_url:
             form.engine === "manual" ? form.video_url : undefined,
+          primary_color: form.primary_color,
+          secondary_color: form.secondary_color,
+          instagram_url: form.instagram_url || undefined,
+          phone: form.phone || undefined,
+          wifi_password: form.wifi_password || undefined,
         }),
       });
 
@@ -126,7 +141,7 @@ export function BusinessFormDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Yeni İşletme Ekle</DialogTitle>
             <DialogDescription>
@@ -245,6 +260,96 @@ export function BusinessFormDialog({
                 Yalnızca Manuel SaaS tipinde aktif. Entegrasyonlu seçiliyken
                 devre dışı.
               </p>
+            </div>
+
+            <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
+              <p className="text-sm font-medium">Müşteri Özelleştirme</p>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="primary_color">Birincil Renk</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="Birincil renk seçici"
+                      value={form.primary_color}
+                      onChange={(e) =>
+                        updateField("primary_color", e.target.value)
+                      }
+                      className="h-10 w-12 cursor-pointer rounded-md border border-input bg-transparent p-1"
+                    />
+                    <Input
+                      id="primary_color"
+                      value={form.primary_color}
+                      onChange={(e) =>
+                        updateField("primary_color", e.target.value)
+                      }
+                      placeholder="#4c7a70"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="secondary_color">İkincil Renk</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="İkincil renk seçici"
+                      value={form.secondary_color}
+                      onChange={(e) =>
+                        updateField("secondary_color", e.target.value)
+                      }
+                      className="h-10 w-12 cursor-pointer rounded-md border border-input bg-transparent p-1"
+                    />
+                    <Input
+                      id="secondary_color"
+                      value={form.secondary_color}
+                      onChange={(e) =>
+                        updateField("secondary_color", e.target.value)
+                      }
+                      placeholder="#4A5D4E"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="instagram_url">Instagram Adresi</Label>
+                <Input
+                  id="instagram_url"
+                  type="url"
+                  placeholder="https://instagram.com/patiswissvan"
+                  value={form.instagram_url}
+                  onChange={(e) =>
+                    updateField("instagram_url", e.target.value)
+                  }
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="phone">Telefon Numarası</Label>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    placeholder="+90 5xx xxx xx xx"
+                    value={form.phone}
+                    onChange={(e) => updateField("phone", e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="wifi_password">Wi-Fi Şifresi</Label>
+                  <Input
+                    id="wifi_password"
+                    placeholder="ornekWifi123"
+                    value={form.wifi_password}
+                    onChange={(e) =>
+                      updateField("wifi_password", e.target.value)
+                    }
+                    autoComplete="off"
+                  />
+                </div>
+              </div>
             </div>
 
             <DialogFooter className="pt-2">
