@@ -127,7 +127,23 @@ export async function POST(request: Request) {
       );
     }
 
-    const businessId = business.id as string | number;
+    const businessId = String(
+      (business as { business_id?: string; id?: string | number }).business_id ??
+        (business as { id?: string | number }).id ??
+        ""
+    );
+
+    if (!businessId) {
+      await supabase.auth.admin.deleteUser(createdUserId);
+      createdUserId = null;
+      return NextResponse.json(
+        {
+          success: false,
+          error: "restaurant_settings kaydında business_id dönmedi.",
+        },
+        { status: 400 }
+      );
+    }
 
     // c) admin_businesses link
     const { error: linkError } = await supabase.from("admin_businesses").insert({
@@ -137,7 +153,10 @@ export async function POST(request: Request) {
 
     if (linkError) {
       // Best-effort cleanup — never DROP tables
-      await supabase.from("restaurant_settings").delete().eq("id", businessId);
+      await supabase
+        .from("restaurant_settings")
+        .delete()
+        .eq("business_id", businessId);
       await supabase.auth.admin.deleteUser(createdUserId);
       createdUserId = null;
 

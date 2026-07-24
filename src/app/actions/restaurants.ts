@@ -11,27 +11,34 @@ export type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string };
 
+const LIST_COLUMNS =
+  "business_id, slug, name, is_active, video_url, created_at";
+
 function normalizeRestaurant(
   row: Record<string, unknown>,
   dbType: EngineType
-): RestaurantSettings {
+): RestaurantSettings | null {
+  const businessIdRaw =
+    row.business_id ?? row.businessId ?? row.id ?? null;
+
+  if (businessIdRaw === null || businessIdRaw === undefined) {
+    return null;
+  }
+
+  const business_id = String(businessIdRaw);
   const name =
     (row.name as string) ||
     (row.restaurant_name as string) ||
     (row.business_name as string) ||
     "İsimsiz";
 
-  const businessId =
-    (row.business_id as string | number | undefined) ??
-    (row.id as string | number);
-
   return {
-    id: row.id as string | number,
-    business_id: businessId,
+    business_id,
     name,
     slug: String(row.slug ?? ""),
     is_active: Boolean(row.is_active ?? true),
     db_type: dbType,
+    target_db: dbType,
     video_url: (row.video_url as string | null) ?? null,
     created_at: (row.created_at as string | null) ?? null,
   };
@@ -50,35 +57,48 @@ export async function listRestaurants(
 
   try {
     const supabase = getSupabase(engine);
-    const { data, error } = await supabase
+
+    let rows: Record<string, unknown>[] | null = null;
+    let lastError: string | null = null;
+
+    const explicit = await supabase
       .from("restaurant_settings")
-      .select("*")
+      .select(LIST_COLUMNS)
       .order("name", { ascending: true });
 
-    if (error) {
-      const fallback = await supabase
+    if (!explicit.error) {
+      rows = (explicit.data ?? []) as Record<string, unknown>[];
+    } else {
+      lastError = explicit.error.message;
+      // Fallback: select * if some columns differ
+      const all = await supabase
         .from("restaurant_settings")
         .select("*")
-        .order("id", { ascending: true });
+        .order("name", { ascending: true });
 
-      if (fallback.error) {
-        return { success: false, error: error.message };
+      if (all.error) {
+        const byId = await supabase
+          .from("restaurant_settings")
+          .select("*")
+          .order("business_id", { ascending: true });
+
+        if (byId.error) {
+          return {
+            success: false,
+            error: lastError || all.error.message,
+          };
+        }
+        rows = (byId.data ?? []) as Record<string, unknown>[];
+      } else {
+        rows = (all.data ?? []) as Record<string, unknown>[];
       }
-
-      return {
-        success: true,
-        data: (fallback.data ?? []).map((row) =>
-          normalizeRestaurant(row as Record<string, unknown>, engine)
-        ),
-      };
     }
 
-    return {
-      success: true,
-      data: (data ?? []).map((row) =>
-        normalizeRestaurant(row as Record<string, unknown>, engine)
-      ),
-    };
+    const data = (rows ?? [])
+      .map((row) => normalizeRestaurant(row, engine))
+      .filter((r): r is RestaurantSettings => r !== null);
+
+    return { success: true, data };
   } catch (err) {
     return {
       success: false,

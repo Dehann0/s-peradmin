@@ -12,17 +12,17 @@ import type { DbType } from "@/types/business";
 import { cn } from "@/lib/utils";
 
 type KillSwitchProps = {
+  businessId: string;
   slug: string;
-  businessId: string | number;
-  dbType: DbType;
+  targetDb: DbType;
   restaurantName: string;
   isActive: boolean;
 };
 
 export function KillSwitch({
-  slug,
   businessId,
-  dbType,
+  slug,
+  targetDb,
   restaurantName,
   isActive,
 }: KillSwitchProps) {
@@ -34,7 +34,6 @@ export function KillSwitch({
   }, [isActive]);
 
   function handleToggle(next: boolean) {
-    // Optimistic UI — green/red instantly
     const previous = checked;
     setChecked(next);
 
@@ -44,10 +43,11 @@ export function KillSwitch({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            slug,
             business_id: businessId,
+            slug,
             is_active: next,
-            db_type: dbType,
+            target_db: targetDb,
+            db_type: targetDb,
           }),
         });
 
@@ -91,15 +91,15 @@ export function KillSwitch({
             <Switch
               checked={checked}
               onCheckedChange={handleToggle}
-              disabled={isPending}
+              disabled={isPending || !businessId}
               aria-label={`${restaurantName} lisans anahtarı`}
             />
           </div>
         </TooltipTrigger>
         <TooltipContent>
           {checked
-            ? `Aktif (${dbType}) — pasife al`
-            : `Pasif (${dbType}) — aktife al`}
+            ? `Aktif (${targetDb}) — pasife al`
+            : `Pasif (${targetDb}) — aktife al`}
         </TooltipContent>
       </Tooltip>
       <span

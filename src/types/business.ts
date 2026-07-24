@@ -3,12 +3,14 @@ import type { EngineType } from "@/lib/engines";
 export type DbType = EngineType;
 
 export type RestaurantSettings = {
-  id: string | number;
-  business_id: string | number;
+  /** Primary key UUID on restaurant_settings */
+  business_id: string;
   name: string;
   slug: string;
   is_active: boolean;
+  /** Which engine DB this row came from */
   db_type: DbType;
+  target_db: DbType;
   video_url?: string | null;
   created_at?: string | null;
 };
@@ -29,10 +31,13 @@ export type CreateBusinessResult = {
 };
 
 export type ToggleLicensePayload = {
-  slug: string;
-  business_id: string | number;
+  business_id: string;
+  slug?: string;
   is_active: boolean;
-  db_type: DbType;
+  /** Preferred field from frontend */
+  target_db: DbType;
+  /** Legacy alias — still accepted */
+  db_type?: DbType;
 };
 
 export const STOCK_VIDEOS = [

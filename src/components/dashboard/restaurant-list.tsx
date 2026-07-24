@@ -101,7 +101,7 @@ function EngineTable({
             <tbody>
               {filtered.map((restaurant) => (
                 <RestaurantRow
-                  key={`${engine}-${restaurant.id}`}
+                  key={`${engine}-${restaurant.business_id}`}
                   restaurant={restaurant}
                   engine={engine}
                 />

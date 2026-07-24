@@ -1,23 +1,24 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSupabase } from "@/lib/supabase";
-import type { ToggleLicensePayload } from "@/types/business";
+import type { DbType, ToggleLicensePayload } from "@/types/business";
 
 export const runtime = "nodejs";
 
-function isDbType(value: unknown): value is "manual" | "integrated" {
+function isDbType(value: unknown): value is DbType {
   return value === "manual" || value === "integrated";
 }
 
 /**
- * Kill-switch: updates is_active on the CORRECT engine DB using db_type.
- * Filters by unique slug. Never DROP/ALTER.
+ * Kill-switch: update is_active by business_id (UUID) on the correct engine DB.
+ * Fallback: slug. Never DROP/ALTER.
  */
 export async function POST(request: Request) {
-  let body: ToggleLicensePayload;
+  let body: ToggleLicensePayload & Record<string, unknown>;
 
   try {
-    body = (await request.json()) as ToggleLicensePayload;
+    body = (await request.json()) as ToggleLicensePayload &
+      Record<string, unknown>;
   } catch {
     return NextResponse.json(
       { success: false, error: "Geçersiz JSON gövdesi." },
@@ -25,71 +26,114 @@ export async function POST(request: Request) {
     );
   }
 
+  const businessId = String(body.business_id ?? "").trim();
   const slug = String(body.slug ?? "").trim();
-  const dbType = body.db_type;
   const isActive = Boolean(body.is_active);
+  const targetDbRaw = body.target_db ?? body.db_type;
 
-  if (!slug) {
+  if (!isDbType(targetDbRaw)) {
     return NextResponse.json(
-      { success: false, error: "slug zorunlu." },
+      {
+        success: false,
+        error: "target_db 'manual' veya 'integrated' olmalı.",
+      },
       { status: 400 }
     );
   }
 
-  if (!isDbType(dbType)) {
+  const target_db = targetDbRaw;
+
+  if (!businessId && !slug) {
     return NextResponse.json(
       {
         success: false,
-        error: "db_type 'manual' veya 'integrated' olmalı.",
+        error: "business_id veya slug zorunlu.",
       },
       { status: 400 }
     );
   }
 
   try {
-    // Route to the exact engine client from the list item stamp
-    const supabase = getSupabase(dbType);
+    const client = getSupabase(target_db);
 
-    const { data, error } = await supabase
-      .from("restaurant_settings")
-      .update({ is_active: isActive })
-      .eq("slug", slug)
-      .select("id, slug, is_active")
-      .maybeSingle();
+    // 1) Primary: business_id (UUID PK)
+    if (businessId) {
+      const byId = await client
+        .from("restaurant_settings")
+        .update({ is_active: isActive })
+        .eq("business_id", businessId)
+        .select("business_id, slug, is_active");
 
-    if (error) {
-      return NextResponse.json(
-        { success: false, error: error.message },
-        { status: 400 }
-      );
+      if (byId.error) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `[${target_db}] business_id="${businessId}" güncelleme hatası: ${byId.error.message}`,
+          },
+          { status: 400 }
+        );
+      }
+
+      if (byId.data && byId.data.length > 0) {
+        const row = byId.data[0];
+        revalidatePath("/");
+        return NextResponse.json({
+          success: true,
+          is_active: Boolean(row.is_active),
+          target_db,
+          business_id: row.business_id,
+          slug: row.slug,
+          matched_by: "business_id",
+        });
+      }
     }
 
-    if (!data) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: `${dbType} DB içinde slug="${slug}" bulunamadı.`,
-        },
-        { status: 404 }
-      );
+    // 2) Fallback: slug
+    if (slug) {
+      const bySlug = await client
+        .from("restaurant_settings")
+        .update({ is_active: isActive })
+        .eq("slug", slug)
+        .select("business_id, slug, is_active");
+
+      if (bySlug.error) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `[${target_db}] slug="${slug}" fallback hatası: ${bySlug.error.message}`,
+          },
+          { status: 400 }
+        );
+      }
+
+      if (bySlug.data && bySlug.data.length > 0) {
+        const row = bySlug.data[0];
+        revalidatePath("/");
+        return NextResponse.json({
+          success: true,
+          is_active: Boolean(row.is_active),
+          target_db,
+          business_id: row.business_id,
+          slug: row.slug,
+          matched_by: "slug",
+        });
+      }
     }
 
-    revalidatePath("/");
-
-    return NextResponse.json({
-      success: true,
-      is_active: Boolean(data.is_active),
-      db_type: dbType,
-      slug: data.slug,
-    });
+    return NextResponse.json(
+      {
+        success: false,
+        error: `[${target_db}] Kayıt bulunamadı. Denenen business_id="${businessId || "—"}", slug="${slug || "—"}".`,
+      },
+      { status: 404 }
+    );
   } catch (err) {
     return NextResponse.json(
       {
         success: false,
-        error:
-          err instanceof Error
-            ? err.message
-            : "Lisans güncellenemedi.",
+        error: `[${target_db}] ${
+          err instanceof Error ? err.message : "Lisans güncellenemedi."
+        } (business_id="${businessId || "—"}")`,
       },
       { status: 500 }
     );
