@@ -20,6 +20,9 @@ type UpdateBody = {
   instagram_url?: string | null;
   phone?: string | null;
   wifi_password?: string | null;
+  googleMapsUrl?: string | null;
+  google_maps_url?: string | null;
+  maps_url?: string | null;
 };
 
 function isDbType(value: unknown): value is DbType {
@@ -120,6 +123,19 @@ async function handleUpdate(request: Request) {
       settingsPatch.video_url = resolveVideoUrl(dbType, body.video_url);
     }
 
+    const mapsIncoming =
+      body.googleMapsUrl !== undefined
+        ? body.googleMapsUrl
+        : body.google_maps_url !== undefined
+          ? body.google_maps_url
+          : body.maps_url !== undefined
+            ? body.maps_url
+            : undefined;
+
+    if (mapsIncoming !== undefined) {
+      settingsPatch.maps_url = mapsIncoming?.trim() || null;
+    }
+
     let settingsUpdated = false;
     let businessesUpdated = false;
     let settingsRow: Record<string, unknown> | null = null;
@@ -136,8 +152,29 @@ async function handleUpdate(request: Request) {
         const { data, error } = await query;
 
         if (error) {
-          // Retry without restaurant_name if column missing
-          if (/restaurant_name/i.test(error.message)) {
+          if (/maps_url/i.test(error.message) && "maps_url" in settingsPatch) {
+            const mapsValue = settingsPatch.maps_url;
+            delete settingsPatch.maps_url;
+            settingsPatch.google_maps_url = mapsValue;
+            const retryMaps = await supabase
+              .from("restaurant_settings")
+              .update(settingsPatch)
+              .eq("business_id", businessId)
+              .select("*");
+            if (retryMaps.error) {
+              return NextResponse.json(
+                {
+                  success: false,
+                  step: "restaurant_settings.update",
+                  error: retryMaps.error.message,
+                },
+                { status: 400 }
+              );
+            }
+            settingsRow =
+              (retryMaps.data?.[0] as Record<string, unknown>) ?? null;
+            settingsUpdated = (retryMaps.data?.length ?? 0) > 0;
+          } else if (/restaurant_name/i.test(error.message)) {
             delete settingsPatch.restaurant_name;
             const retry = await supabase
               .from("restaurant_settings")

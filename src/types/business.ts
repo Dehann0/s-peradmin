@@ -17,6 +17,9 @@ export type RestaurantSettings = {
   instagram_url?: string | null;
   phone?: string | null;
   wifi_password?: string | null;
+  /** DB column: maps_url */
+  maps_url?: string | null;
+  google_maps_url?: string | null;
   created_at?: string | null;
 };
 
@@ -32,6 +35,10 @@ export type CreateBusinessPayload = {
   instagram_url?: string;
   phone?: string;
   wifi_password?: string;
+  /** Preferred camelCase from form */
+  googleMapsUrl?: string;
+  google_maps_url?: string;
+  maps_url?: string;
 };
 
 export type CreateBusinessResult = {

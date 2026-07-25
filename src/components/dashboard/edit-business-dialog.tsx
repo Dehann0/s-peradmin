@@ -36,6 +36,7 @@ type FormState = {
   instagram_url: string;
   phone: string;
   wifi_password: string;
+  googleMapsUrl: string;
 };
 
 function extractVideoFile(videoUrl: string | null | undefined): string {
@@ -65,6 +66,7 @@ export function EditBusinessDialog({
     instagram_url: "",
     phone: "",
     wifi_password: "",
+    googleMapsUrl: "",
   });
   const [isPending, setIsPending] = useState(false);
 
@@ -78,6 +80,8 @@ export function EditBusinessDialog({
       instagram_url: restaurant.instagram_url || "",
       phone: restaurant.phone || "",
       wifi_password: restaurant.wifi_password || "",
+      googleMapsUrl:
+        restaurant.maps_url || restaurant.google_maps_url || "",
     });
   }, [open, restaurant]);
 
@@ -108,6 +112,7 @@ export function EditBusinessDialog({
           instagram_url: form.instagram_url || null,
           phone: form.phone || null,
           wifi_password: form.wifi_password || null,
+          googleMapsUrl: form.googleMapsUrl || null,
         }),
       });
 
@@ -262,6 +267,19 @@ export function EditBusinessDialog({
                   autoComplete="off"
                 />
               </div>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="edit_googleMapsUrl">
+                Google Maps Konum Linki
+              </Label>
+              <Input
+                id="edit_googleMapsUrl"
+                type="url"
+                placeholder="https://maps.app.goo.gl/... veya https://goo.gl/maps/..."
+                value={form.googleMapsUrl}
+                onChange={(e) => updateField("googleMapsUrl", e.target.value)}
+              />
             </div>
           </div>
 

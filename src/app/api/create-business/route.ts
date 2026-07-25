@@ -131,6 +131,13 @@ export async function POST(request: Request) {
   const instagram_url = body.instagram_url?.trim() || null;
   const phone = body.phone?.trim() || null;
   const wifi_password = body.wifi_password?.trim() || null;
+  const maps_url =
+    (
+      body.googleMapsUrl ||
+      body.google_maps_url ||
+      body.maps_url ||
+      ""
+    ).trim() || null;
   const videoFile =
     engine === "manual" && body.video_url ? body.video_url : null;
 
@@ -245,6 +252,7 @@ export async function POST(request: Request) {
       instagram_url,
       phone,
       wifi_password,
+      maps_url,
     };
 
     if (video_url) {
@@ -261,8 +269,34 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (error) {
-        // Retry without restaurant_name if column doesn't exist
-        if (/restaurant_name/i.test(error.message)) {
+        // Retry: maps_url → google_maps_url if column name differs
+        if (/maps_url/i.test(error.message) && maps_url) {
+          delete settingsPayload.maps_url;
+          settingsPayload.google_maps_url = maps_url;
+          const retryMaps = await supabase
+            .from("restaurant_settings")
+            .insert(settingsPayload)
+            .select("*")
+            .maybeSingle();
+
+          if (!retryMaps.error) {
+            settingsRow = (retryMaps.data as Record<string, unknown>) ?? null;
+          } else {
+            await rollback(supabase, {
+              userId,
+              businessId,
+              settingsInserted,
+              businessesInserted,
+              adminLinked,
+            });
+            return stepError(
+              "restaurant_settings.insert",
+              retryMaps.error.message,
+              { businessId }
+            );
+          }
+        } else if (/restaurant_name/i.test(error.message)) {
+          // Retry without restaurant_name if column doesn't exist
           delete settingsPayload.restaurant_name;
           const retry = await supabase
             .from("restaurant_settings")

@@ -38,6 +38,7 @@ type FormState = {
   instagram_url: string;
   phone: string;
   wifi_password: string;
+  googleMapsUrl: string;
 };
 
 const emptyForm: FormState = {
@@ -52,6 +53,7 @@ const emptyForm: FormState = {
   instagram_url: "",
   phone: "",
   wifi_password: "",
+  googleMapsUrl: "",
 };
 
 export function BusinessFormDialog({
@@ -108,6 +110,7 @@ export function BusinessFormDialog({
           instagram_url: form.instagram_url || undefined,
           phone: form.phone || undefined,
           wifi_password: form.wifi_password || undefined,
+          googleMapsUrl: form.googleMapsUrl || undefined,
         }),
       });
 
@@ -353,6 +356,19 @@ export function BusinessFormDialog({
                     autoComplete="off"
                   />
                 </div>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="googleMapsUrl">Google Maps Konum Linki</Label>
+                <Input
+                  id="googleMapsUrl"
+                  type="url"
+                  placeholder="https://maps.app.goo.gl/... veya https://goo.gl/maps/..."
+                  value={form.googleMapsUrl}
+                  onChange={(e) =>
+                    updateField("googleMapsUrl", e.target.value)
+                  }
+                />
               </div>
             </div>
 

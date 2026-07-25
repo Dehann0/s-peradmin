@@ -12,7 +12,7 @@ export type ActionResult<T = void> =
   | { success: false; error: string };
 
 const LIST_COLUMNS =
-  "business_id, slug, name, is_active, video_url, primary_color, secondary_color, instagram_url, phone, wifi_password, created_at";
+  "business_id, slug, name, is_active, video_url, primary_color, secondary_color, instagram_url, phone, wifi_password, maps_url, google_maps_url, created_at";
 
 function normalizeRestaurant(
   row: Record<string, unknown>,
@@ -32,6 +32,11 @@ function normalizeRestaurant(
     (row.business_name as string) ||
     "İsimsiz";
 
+  const maps =
+    (row.maps_url as string | null) ||
+    (row.google_maps_url as string | null) ||
+    null;
+
   return {
     business_id,
     name,
@@ -45,6 +50,8 @@ function normalizeRestaurant(
     instagram_url: (row.instagram_url as string | null) ?? null,
     phone: (row.phone as string | null) ?? null,
     wifi_password: (row.wifi_password as string | null) ?? null,
+    maps_url: maps,
+    google_maps_url: maps,
     created_at: (row.created_at as string | null) ?? null,
   };
 }
