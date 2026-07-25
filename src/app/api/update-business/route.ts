@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSupabase } from "@/lib/supabase";
-import { STOCK_VIDEO_URLS, type DbType } from "@/types/business";
+import {
+  DB_DEGERLENDIRME_URL,
+  STOCK_VIDEO_URLS,
+  type DbType,
+} from "@/types/business";
 
 export const runtime = "nodejs";
 
@@ -13,15 +17,19 @@ type UpdateBody = {
   primary_color?: string;
   secondary_color?: string;
   video_url?: string | null;
+  instagramUrl?: string | null;
   instagram_url?: string | null;
   phone?: string | null;
   wifi_password?: string | null;
   googleMapsUrl?: string | null;
   google_maps_url?: string | null;
   maps_url?: string | null;
+  logoUrl?: string | null;
   logo_url?: string | null;
+  yolTarifiUrl?: string | null;
   yoltarifi_url?: string | null;
-  değerlendirme_url?: string | null;
+  degerlendirmeUrl?: string | null;
+  degerlendirme_url?: string | null;
 };
 
 function isDbType(value: unknown): value is DbType {
@@ -97,8 +105,14 @@ async function handleUpdate(request: Request) {
     if (body.secondary_color !== undefined) {
       settingsPatch.secondary_color = body.secondary_color.trim() || null;
     }
-    if (body.instagram_url !== undefined) {
-      settingsPatch.instagram_url = body.instagram_url?.trim() || null;
+    const instagramIncoming =
+      body.instagramUrl !== undefined
+        ? body.instagramUrl
+        : body.instagram_url !== undefined
+          ? body.instagram_url
+          : undefined;
+    if (instagramIncoming !== undefined) {
+      settingsPatch.instagram_url = instagramIncoming?.trim() || null;
     }
     if (body.video_url !== undefined) {
       settingsPatch.video_url = body.video_url || null;
@@ -106,15 +120,35 @@ async function handleUpdate(request: Request) {
 
     if (dbType === "integrated") {
       // Allowed integrated fields only — NEVER maps_url / phone / wifi / about / address
-      if (body.logo_url !== undefined) {
-        settingsPatch.logo_url = body.logo_url?.trim() || null;
+      const logoIncoming =
+        body.logoUrl !== undefined
+          ? body.logoUrl
+          : body.logo_url !== undefined
+            ? body.logo_url
+            : undefined;
+      if (logoIncoming !== undefined) {
+        settingsPatch.logo_url = logoIncoming?.trim() || null;
       }
-      if (body.yoltarifi_url !== undefined) {
-        settingsPatch.yoltarifi_url = body.yoltarifi_url?.trim() || null;
+
+      const yolIncoming =
+        body.yolTarifiUrl !== undefined
+          ? body.yolTarifiUrl
+          : body.yoltarifi_url !== undefined
+            ? body.yoltarifi_url
+            : undefined;
+      if (yolIncoming !== undefined) {
+        settingsPatch.yoltarifi_url = yolIncoming?.trim() || null;
       }
-      if (body.değerlendirme_url !== undefined) {
-        settingsPatch.değerlendirme_url =
-          body.değerlendirme_url?.trim() || null;
+
+      const degerIncoming =
+        body.degerlendirmeUrl !== undefined
+          ? body.degerlendirmeUrl
+          : body.degerlendirme_url !== undefined
+            ? body.degerlendirme_url
+            : undefined;
+      if (degerIncoming !== undefined) {
+        // Exact DB column with Turkish ğ
+        settingsPatch[DB_DEGERLENDIRME_URL] = degerIncoming?.trim() || null;
       }
     } else {
       // Manual SaaS fields

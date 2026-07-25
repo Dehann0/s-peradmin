@@ -38,9 +38,9 @@ type FormState = {
   phone: string;
   wifi_password: string;
   googleMapsUrl: string;
-  logo_url: string;
-  yoltarifi_url: string;
-  değerlendirme_url: string;
+  logoUrl: string;
+  yolTarifiUrl: string;
+  degerlendirmeUrl: string;
 };
 
 export function EditBusinessDialog({
@@ -58,9 +58,9 @@ export function EditBusinessDialog({
     phone: "",
     wifi_password: "",
     googleMapsUrl: "",
-    logo_url: "",
-    yoltarifi_url: "",
-    değerlendirme_url: "",
+    logoUrl: "",
+    yolTarifiUrl: "",
+    degerlendirmeUrl: "",
   });
   const [isPending, setIsPending] = useState(false);
 
@@ -76,9 +76,9 @@ export function EditBusinessDialog({
       wifi_password: restaurant.wifi_password || "",
       googleMapsUrl:
         restaurant.maps_url || restaurant.google_maps_url || "",
-      logo_url: restaurant.logo_url || "",
-      yoltarifi_url: restaurant.yoltarifi_url || "",
-      değerlendirme_url: restaurant.değerlendirme_url || "",
+      logoUrl: restaurant.logo_url || "",
+      yolTarifiUrl: restaurant.yoltarifi_url || "",
+      degerlendirmeUrl: restaurant.degerlendirme_url || "",
     });
   }, [open, restaurant]);
 
@@ -107,7 +107,7 @@ export function EditBusinessDialog({
           primary_color: form.primary_color,
           secondary_color: form.secondary_color,
           video_url: form.video_url,
-          instagram_url: form.instagram_url || null,
+          instagramUrl: form.instagram_url || null,
           ...(isManual
             ? {
                 phone: form.phone || null,
@@ -115,9 +115,9 @@ export function EditBusinessDialog({
                 googleMapsUrl: form.googleMapsUrl || null,
               }
             : {
-                logo_url: form.logo_url || null,
-                yoltarifi_url: form.yoltarifi_url || null,
-                değerlendirme_url: form.değerlendirme_url || null,
+                logoUrl: form.logoUrl || null,
+                yolTarifiUrl: form.yolTarifiUrl || null,
+                degerlendirmeUrl: form.degerlendirmeUrl || null,
               }),
         }),
       });
@@ -294,35 +294,35 @@ export function EditBusinessDialog({
             ) : (
               <>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_logo_url">Logo URL</Label>
+                  <Label htmlFor="edit_logoUrl">Logo URL</Label>
                   <Input
-                    id="edit_logo_url"
-                    type="url"
-                    value={form.logo_url}
-                    onChange={(e) => updateField("logo_url", e.target.value)}
+                    id="edit_logoUrl"
+                    value={form.logoUrl}
+                    onChange={(e) => updateField("logoUrl", e.target.value)}
+                    placeholder="https://... veya data:image/png;base64,..."
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_yoltarifi_url">Yol Tarifi URL</Label>
+                  <Label htmlFor="edit_yolTarifiUrl">Yol Tarifi URL</Label>
                   <Input
-                    id="edit_yoltarifi_url"
+                    id="edit_yolTarifiUrl"
                     type="url"
-                    value={form.yoltarifi_url}
+                    value={form.yolTarifiUrl}
                     onChange={(e) =>
-                      updateField("yoltarifi_url", e.target.value)
+                      updateField("yolTarifiUrl", e.target.value)
                     }
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_değerlendirme_url">
+                  <Label htmlFor="edit_degerlendirmeUrl">
                     Değerlendirme URL
                   </Label>
                   <Input
-                    id="edit_değerlendirme_url"
+                    id="edit_degerlendirmeUrl"
                     type="url"
-                    value={form.değerlendirme_url}
+                    value={form.degerlendirmeUrl}
                     onChange={(e) =>
-                      updateField("değerlendirme_url", e.target.value)
+                      updateField("degerlendirmeUrl", e.target.value)
                     }
                   />
                 </div>

@@ -19,10 +19,12 @@ export type RestaurantSettings = {
   google_maps_url?: string | null;
   logo_url?: string | null;
   yoltarifi_url?: string | null;
-  değerlendirme_url?: string | null;
+  /** DB column is değerlendirme_url (Turkish ğ) */
+  degerlendirme_url?: string | null;
   created_at?: string | null;
 };
 
+/** Form ↔ API transport (ASCII-safe camelCase). */
 export type CreateBusinessPayload = {
   engine: EngineType;
   name: string;
@@ -32,15 +34,19 @@ export type CreateBusinessPayload = {
   video_url?: string;
   primary_color?: string;
   secondary_color?: string;
+  instagramUrl?: string;
   instagram_url?: string;
   phone?: string;
   wifi_password?: string;
   googleMapsUrl?: string;
   google_maps_url?: string;
   maps_url?: string;
+  logoUrl?: string;
   logo_url?: string;
+  yolTarifiUrl?: string;
   yoltarifi_url?: string;
-  değerlendirme_url?: string;
+  degerlendirmeUrl?: string;
+  degerlendirme_url?: string;
 };
 
 export type CreateBusinessResult = {
@@ -153,3 +159,6 @@ export function matchStockVideoUrl(videoUrl: string | null | undefined): string 
 
   return STOCK_VIDEOS[0].url;
 }
+
+/** Exact DB column name with Turkish ğ */
+export const DB_DEGERLENDIRME_URL = "değerlendirme_url";

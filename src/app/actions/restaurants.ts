@@ -5,14 +5,14 @@ import {
   getSupabase,
   type EngineType,
 } from "@/lib/supabase";
-import type { RestaurantSettings } from "@/types/business";
+import {
+  DB_DEGERLENDIRME_URL,
+  type RestaurantSettings,
+} from "@/types/business";
 
 export type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string };
-
-const LIST_COLUMNS =
-  "business_id, slug, name, restaurant_name, is_active, video_url, primary_color, secondary_color, instagram_url, phone, wifi_password, maps_url, google_maps_url, logo_url, yoltarifi_url, değerlendirme_url, created_at";
 
 function normalizeRestaurant(
   row: Record<string, unknown>,
@@ -37,6 +37,11 @@ function normalizeRestaurant(
     (row.google_maps_url as string | null) ||
     null;
 
+  const degerlendirme =
+    (row[DB_DEGERLENDIRME_URL] as string | null) ||
+    (row.degerlendirme_url as string | null) ||
+    null;
+
   return {
     business_id,
     name,
@@ -54,7 +59,7 @@ function normalizeRestaurant(
     google_maps_url: maps,
     logo_url: (row.logo_url as string | null) ?? null,
     yoltarifi_url: (row.yoltarifi_url as string | null) ?? null,
-    değerlendirme_url: (row.değerlendirme_url as string | null) ?? null,
+    degerlendirme_url: degerlendirme,
     created_at: (row.created_at as string | null) ?? null,
   };
 }
@@ -73,47 +78,33 @@ export async function listRestaurants(
   try {
     const supabase = getSupabase(engine);
 
-    let rows: Record<string, unknown>[] | null = null;
-    let lastError: string | null = null;
-
-    const explicit = await supabase
+    // Use select("*") — Turkish column names (ğ) break Supabase typed select parser
+    const { data, error } = await supabase
       .from("restaurant_settings")
-      .select(LIST_COLUMNS)
+      .select("*")
       .order("name", { ascending: true });
 
-    if (!explicit.error) {
-      rows = (explicit.data ?? []) as Record<string, unknown>[];
-    } else {
-      lastError = explicit.error.message;
-      // Fallback: select * if some columns differ
-      const all = await supabase
+    let rows: Record<string, unknown>[] = [];
+
+    if (error) {
+      const fallback = await supabase
         .from("restaurant_settings")
         .select("*")
-        .order("name", { ascending: true });
+        .order("business_id", { ascending: true });
 
-      if (all.error) {
-        const byId = await supabase
-          .from("restaurant_settings")
-          .select("*")
-          .order("business_id", { ascending: true });
-
-        if (byId.error) {
-          return {
-            success: false,
-            error: lastError || all.error.message,
-          };
-        }
-        rows = (byId.data ?? []) as Record<string, unknown>[];
-      } else {
-        rows = (all.data ?? []) as Record<string, unknown>[];
+      if (fallback.error) {
+        return { success: false, error: error.message };
       }
+      rows = (fallback.data ?? []) as unknown as Record<string, unknown>[];
+    } else {
+      rows = (data ?? []) as unknown as Record<string, unknown>[];
     }
 
-    const data = (rows ?? [])
+    const normalized = rows
       .map((row) => normalizeRestaurant(row, engine))
       .filter((r): r is RestaurantSettings => r !== null);
 
-    return { success: true, data };
+    return { success: true, data: normalized };
   } catch (err) {
     return {
       success: false,

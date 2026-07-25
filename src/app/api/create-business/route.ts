@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getMenuUrl, type EngineType } from "@/lib/engines";
 import { getSupabase } from "@/lib/supabase";
 import {
+  DB_DEGERLENDIRME_URL,
   STOCK_VIDEO_URLS,
   type CreateBusinessPayload,
 } from "@/types/business";
@@ -124,7 +125,13 @@ export async function POST(request: Request) {
   const password = body.password;
   const primary_color = (body.primary_color || DEFAULT_PRIMARY).trim();
   const secondary_color = (body.secondary_color || DEFAULT_SECONDARY).trim();
-  const instagram_url = body.instagram_url?.trim() || null;
+  const instagram_url =
+    (body.instagramUrl || body.instagram_url || "").trim() || null;
+  const logo_url = (body.logoUrl || body.logo_url || "").trim() || null;
+  const yoltarifi_url =
+    (body.yolTarifiUrl || body.yoltarifi_url || "").trim() || null;
+  const degerlendirme_url =
+    (body.degerlendirmeUrl || body.degerlendirme_url || "").trim() || null;
   // Same stock URL for manual + integrated — save as-is
   const video_url = body.video_url?.trim() || null;
 
@@ -216,6 +223,7 @@ export async function POST(request: Request) {
 
     // ─── STEP 3: restaurant_settings ─────────────────────────────
     // Integrated: NEVER send maps_url, phone, wifi_password, about, address
+    // Integrated: never send maps_url / phone / wifi / about / address
     const settingsPayload: Record<string, unknown> =
       engine === "integrated"
         ? {
@@ -226,10 +234,10 @@ export async function POST(request: Request) {
             primary_color,
             secondary_color,
             video_url,
-            logo_url: body.logo_url?.trim() || null,
+            logo_url,
             instagram_url,
-            yoltarifi_url: body.yoltarifi_url?.trim() || null,
-            değerlendirme_url: body.değerlendirme_url?.trim() || null,
+            yoltarifi_url,
+            [DB_DEGERLENDIRME_URL]: degerlendirme_url,
           }
         : {
             business_id: businessId,

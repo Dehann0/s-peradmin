@@ -39,9 +39,9 @@ type FormState = {
   phone: string;
   wifi_password: string;
   googleMapsUrl: string;
-  logo_url: string;
-  yoltarifi_url: string;
-  değerlendirme_url: string;
+  logoUrl: string;
+  yolTarifiUrl: string;
+  degerlendirmeUrl: string;
 };
 
 const emptyForm: FormState = {
@@ -57,9 +57,9 @@ const emptyForm: FormState = {
   phone: "",
   wifi_password: "",
   googleMapsUrl: "",
-  logo_url: "",
-  yoltarifi_url: "",
-  değerlendirme_url: "",
+  logoUrl: "",
+  yolTarifiUrl: "",
+  degerlendirmeUrl: "",
 };
 
 export function BusinessFormDialog({
@@ -114,7 +114,7 @@ export function BusinessFormDialog({
           video_url: form.video_url,
           primary_color: form.primary_color,
           secondary_color: form.secondary_color,
-          instagram_url: form.instagram_url || undefined,
+          instagramUrl: form.instagram_url || undefined,
           ...(isManual
             ? {
                 phone: form.phone || undefined,
@@ -122,9 +122,9 @@ export function BusinessFormDialog({
                 googleMapsUrl: form.googleMapsUrl || undefined,
               }
             : {
-                logo_url: form.logo_url || undefined,
-                yoltarifi_url: form.yoltarifi_url || undefined,
-                değerlendirme_url: form.değerlendirme_url || undefined,
+                logoUrl: form.logoUrl || undefined,
+                yolTarifiUrl: form.yolTarifiUrl || undefined,
+                degerlendirmeUrl: form.degerlendirmeUrl || undefined,
               }),
         }),
       });
@@ -389,38 +389,36 @@ export function BusinessFormDialog({
               ) : (
                 <>
                   <div className="grid gap-2">
-                    <Label htmlFor="logo_url">Logo URL</Label>
+                    <Label htmlFor="logoUrl">Logo URL</Label>
                     <Input
-                      id="logo_url"
+                      id="logoUrl"
                       type="url"
-                      placeholder="https://..."
-                      value={form.logo_url}
-                      onChange={(e) => updateField("logo_url", e.target.value)}
+                      placeholder="https://... veya data:image/png;base64,..."
+                      value={form.logoUrl}
+                      onChange={(e) => updateField("logoUrl", e.target.value)}
                     />
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="yoltarifi_url">Yol Tarifi URL</Label>
+                    <Label htmlFor="yolTarifiUrl">Yol Tarifi URL</Label>
                     <Input
-                      id="yoltarifi_url"
+                      id="yolTarifiUrl"
                       type="url"
                       placeholder="https://..."
-                      value={form.yoltarifi_url}
+                      value={form.yolTarifiUrl}
                       onChange={(e) =>
-                        updateField("yoltarifi_url", e.target.value)
+                        updateField("yolTarifiUrl", e.target.value)
                       }
                     />
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="değerlendirme_url">
-                      Değerlendirme URL
-                    </Label>
+                    <Label htmlFor="degerlendirmeUrl">Değerlendirme URL</Label>
                     <Input
-                      id="değerlendirme_url"
+                      id="degerlendirmeUrl"
                       type="url"
                       placeholder="https://..."
-                      value={form.değerlendirme_url}
+                      value={form.degerlendirmeUrl}
                       onChange={(e) =>
-                        updateField("değerlendirme_url", e.target.value)
+                        updateField("degerlendirmeUrl", e.target.value)
                       }
                     />
                   </div>
