@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
   STOCK_VIDEOS,
+  matchStockVideoUrl,
   type DbType,
   type RestaurantSettings,
 } from "@/types/business";
@@ -37,20 +38,10 @@ type FormState = {
   phone: string;
   wifi_password: string;
   googleMapsUrl: string;
+  logo_url: string;
+  yoltarifi_url: string;
+  değerlendirme_url: string;
 };
-
-function extractVideoFile(videoUrl: string | null | undefined): string {
-  if (!videoUrl) return STOCK_VIDEOS[0].file;
-  try {
-    if (videoUrl.includes("/")) {
-      const last = videoUrl.split("/").pop() || "";
-      return decodeURIComponent(last) || STOCK_VIDEOS[0].file;
-    }
-    return videoUrl;
-  } catch {
-    return STOCK_VIDEOS[0].file;
-  }
-}
 
 export function EditBusinessDialog({
   open,
@@ -60,13 +51,16 @@ export function EditBusinessDialog({
 }: EditBusinessDialogProps) {
   const [form, setForm] = useState<FormState>({
     name: "",
-    video_url: STOCK_VIDEOS[0].file,
+    video_url: STOCK_VIDEOS[0].url,
     primary_color: "#4c7a70",
     secondary_color: "#4A5D4E",
     instagram_url: "",
     phone: "",
     wifi_password: "",
     googleMapsUrl: "",
+    logo_url: "",
+    yoltarifi_url: "",
+    değerlendirme_url: "",
   });
   const [isPending, setIsPending] = useState(false);
 
@@ -74,7 +68,7 @@ export function EditBusinessDialog({
     if (!open || !restaurant) return;
     setForm({
       name: restaurant.name ?? "",
-      video_url: extractVideoFile(restaurant.video_url),
+      video_url: matchStockVideoUrl(restaurant.video_url),
       primary_color: restaurant.primary_color || "#4c7a70",
       secondary_color: restaurant.secondary_color || "#4A5D4E",
       instagram_url: restaurant.instagram_url || "",
@@ -82,6 +76,9 @@ export function EditBusinessDialog({
       wifi_password: restaurant.wifi_password || "",
       googleMapsUrl:
         restaurant.maps_url || restaurant.google_maps_url || "",
+      logo_url: restaurant.logo_url || "",
+      yoltarifi_url: restaurant.yoltarifi_url || "",
+      değerlendirme_url: restaurant.değerlendirme_url || "",
     });
   }, [open, restaurant]);
 
@@ -96,6 +93,7 @@ export function EditBusinessDialog({
 
     const dbType: DbType =
       restaurant.target_db ?? restaurant.db_type ?? "manual";
+    const isManual = dbType === "manual";
 
     try {
       const res = await fetch("/api/update-business", {
@@ -108,11 +106,19 @@ export function EditBusinessDialog({
           name: form.name,
           primary_color: form.primary_color,
           secondary_color: form.secondary_color,
-          video_url: dbType === "manual" ? form.video_url : undefined,
+          video_url: form.video_url,
           instagram_url: form.instagram_url || null,
-          phone: form.phone || null,
-          wifi_password: form.wifi_password || null,
-          googleMapsUrl: form.googleMapsUrl || null,
+          ...(isManual
+            ? {
+                phone: form.phone || null,
+                wifi_password: form.wifi_password || null,
+                googleMapsUrl: form.googleMapsUrl || null,
+              }
+            : {
+                logo_url: form.logo_url || null,
+                yoltarifi_url: form.yoltarifi_url || null,
+                değerlendirme_url: form.değerlendirme_url || null,
+              }),
         }),
       });
 
@@ -146,6 +152,7 @@ export function EditBusinessDialog({
   if (!restaurant) return null;
 
   const dbType = restaurant.target_db ?? restaurant.db_type;
+  const isManual = dbType === "manual";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -168,25 +175,23 @@ export function EditBusinessDialog({
             />
           </div>
 
-          {dbType === "manual" && (
-            <div className="grid gap-2">
-              <Label htmlFor="edit_video_url">Stok Video</Label>
-              <select
-                id="edit_video_url"
-                value={form.video_url}
-                onChange={(e) => updateField("video_url", e.target.value)}
-                className={cn(
-                  "flex h-10 w-full rounded-lg border border-input bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30"
-                )}
-              >
-                {STOCK_VIDEOS.map((video) => (
-                  <option key={video.file} value={video.file}>
-                    {video.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="grid gap-2">
+            <Label htmlFor="edit_video_url">Stok Video</Label>
+            <select
+              id="edit_video_url"
+              value={form.video_url}
+              onChange={(e) => updateField("video_url", e.target.value)}
+              className={cn(
+                "flex h-10 w-full rounded-lg border border-input bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30"
+              )}
+            >
+              {STOCK_VIDEOS.map((video) => (
+                <option key={video.url} value={video.url}>
+                  {video.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
             <p className="text-sm font-medium">Müşteri Özelleştirme</p>
@@ -246,41 +251,83 @@ export function EditBusinessDialog({
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor="edit_phone">Telefon Numarası</Label>
-                <Input
-                  id="edit_phone"
-                  type="tel"
-                  value={form.phone}
-                  onChange={(e) => updateField("phone", e.target.value)}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="edit_wifi_password">Wi-Fi Şifresi</Label>
-                <Input
-                  id="edit_wifi_password"
-                  value={form.wifi_password}
-                  onChange={(e) =>
-                    updateField("wifi_password", e.target.value)
-                  }
-                  autoComplete="off"
-                />
-              </div>
-            </div>
+            {isManual ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit_phone">Telefon Numarası</Label>
+                    <Input
+                      id="edit_phone"
+                      type="tel"
+                      value={form.phone}
+                      onChange={(e) => updateField("phone", e.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit_wifi_password">Wi-Fi Şifresi</Label>
+                    <Input
+                      id="edit_wifi_password"
+                      value={form.wifi_password}
+                      onChange={(e) =>
+                        updateField("wifi_password", e.target.value)
+                      }
+                      autoComplete="off"
+                    />
+                  </div>
+                </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="edit_googleMapsUrl">
-                Google Maps Konum Linki
-              </Label>
-              <Input
-                id="edit_googleMapsUrl"
-                type="url"
-                placeholder="https://maps.app.goo.gl/... veya https://goo.gl/maps/..."
-                value={form.googleMapsUrl}
-                onChange={(e) => updateField("googleMapsUrl", e.target.value)}
-              />
-            </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_googleMapsUrl">
+                    Google Maps Konum Linki
+                  </Label>
+                  <Input
+                    id="edit_googleMapsUrl"
+                    type="url"
+                    placeholder="https://maps.app.goo.gl/..."
+                    value={form.googleMapsUrl}
+                    onChange={(e) =>
+                      updateField("googleMapsUrl", e.target.value)
+                    }
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_logo_url">Logo URL</Label>
+                  <Input
+                    id="edit_logo_url"
+                    type="url"
+                    value={form.logo_url}
+                    onChange={(e) => updateField("logo_url", e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_yoltarifi_url">Yol Tarifi URL</Label>
+                  <Input
+                    id="edit_yoltarifi_url"
+                    type="url"
+                    value={form.yoltarifi_url}
+                    onChange={(e) =>
+                      updateField("yoltarifi_url", e.target.value)
+                    }
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_değerlendirme_url">
+                    Değerlendirme URL
+                  </Label>
+                  <Input
+                    id="edit_değerlendirme_url"
+                    type="url"
+                    value={form.değerlendirme_url}
+                    onChange={(e) =>
+                      updateField("değerlendirme_url", e.target.value)
+                    }
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           <DialogFooter className="pt-2">

@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSupabase } from "@/lib/supabase";
-import {
-  STOCK_VIDEO_FILES,
-  buildStockVideoPublicUrl,
-  type DbType,
-} from "@/types/business";
+import { STOCK_VIDEO_URLS, type DbType } from "@/types/business";
 
 export const runtime = "nodejs";
 
@@ -23,34 +19,13 @@ type UpdateBody = {
   googleMapsUrl?: string | null;
   google_maps_url?: string | null;
   maps_url?: string | null;
+  logo_url?: string | null;
+  yoltarifi_url?: string | null;
+  değerlendirme_url?: string | null;
 };
 
 function isDbType(value: unknown): value is DbType {
   return value === "manual" || value === "integrated";
-}
-
-function resolveVideoUrl(
-  dbType: DbType,
-  videoUrl: string | null | undefined
-): string | null | undefined {
-  if (videoUrl === undefined) return undefined;
-  if (videoUrl === null || videoUrl === "") return null;
-
-  // Already a full URL
-  if (videoUrl.startsWith("http://") || videoUrl.startsWith("https://")) {
-    return videoUrl;
-  }
-
-  // Filename from stock list → public URL (manual bucket)
-  if (dbType === "manual") {
-    if (!STOCK_VIDEO_FILES.includes(videoUrl as (typeof STOCK_VIDEO_FILES)[number])) {
-      return videoUrl;
-    }
-    const base = process.env.MANUAL_SUPABASE_URL?.replace(/\/$/, "") || "";
-    return base ? buildStockVideoPublicUrl(base, videoUrl) : videoUrl;
-  }
-
-  return videoUrl;
 }
 
 export async function POST(request: Request) {
@@ -91,6 +66,16 @@ async function handleUpdate(request: Request) {
     );
   }
 
+  if (
+    body.video_url &&
+    !STOCK_VIDEO_URLS.includes(body.video_url)
+  ) {
+    return NextResponse.json(
+      { success: false, error: "Geçersiz stok video URL." },
+      { status: 400 }
+    );
+  }
+
   try {
     const supabase = getSupabase(dbType);
 
@@ -99,8 +84,10 @@ async function handleUpdate(request: Request) {
 
     if (body.name !== undefined) {
       const name = body.name.trim();
-      settingsPatch.name = name;
       settingsPatch.restaurant_name = name;
+      if (dbType === "manual") {
+        settingsPatch.name = name;
+      }
       businessesPatch.name = name;
     }
 
@@ -113,46 +100,63 @@ async function handleUpdate(request: Request) {
     if (body.instagram_url !== undefined) {
       settingsPatch.instagram_url = body.instagram_url?.trim() || null;
     }
-    if (body.phone !== undefined) {
-      settingsPatch.phone = body.phone?.trim() || null;
-    }
-    if (body.wifi_password !== undefined) {
-      settingsPatch.wifi_password = body.wifi_password?.trim() || null;
-    }
     if (body.video_url !== undefined) {
-      settingsPatch.video_url = resolveVideoUrl(dbType, body.video_url);
+      settingsPatch.video_url = body.video_url || null;
     }
 
-    const mapsIncoming =
-      body.googleMapsUrl !== undefined
-        ? body.googleMapsUrl
-        : body.google_maps_url !== undefined
-          ? body.google_maps_url
-          : body.maps_url !== undefined
-            ? body.maps_url
-            : undefined;
+    if (dbType === "integrated") {
+      // Allowed integrated fields only — NEVER maps_url / phone / wifi / about / address
+      if (body.logo_url !== undefined) {
+        settingsPatch.logo_url = body.logo_url?.trim() || null;
+      }
+      if (body.yoltarifi_url !== undefined) {
+        settingsPatch.yoltarifi_url = body.yoltarifi_url?.trim() || null;
+      }
+      if (body.değerlendirme_url !== undefined) {
+        settingsPatch.değerlendirme_url =
+          body.değerlendirme_url?.trim() || null;
+      }
+    } else {
+      // Manual SaaS fields
+      if (body.phone !== undefined) {
+        settingsPatch.phone = body.phone?.trim() || null;
+      }
+      if (body.wifi_password !== undefined) {
+        settingsPatch.wifi_password = body.wifi_password?.trim() || null;
+      }
 
-    if (mapsIncoming !== undefined) {
-      settingsPatch.maps_url = mapsIncoming?.trim() || null;
+      const mapsIncoming =
+        body.googleMapsUrl !== undefined
+          ? body.googleMapsUrl
+          : body.google_maps_url !== undefined
+            ? body.google_maps_url
+            : body.maps_url !== undefined
+              ? body.maps_url
+              : undefined;
+
+      if (mapsIncoming !== undefined) {
+        settingsPatch.maps_url = mapsIncoming?.trim() || null;
+      }
     }
 
     let settingsUpdated = false;
     let businessesUpdated = false;
     let settingsRow: Record<string, unknown> | null = null;
 
-    // ── restaurant_settings ──────────────────────────────────────
     if (Object.keys(settingsPatch).length > 0) {
       if (businessId) {
-        let query = supabase
+        const { data, error } = await supabase
           .from("restaurant_settings")
           .update(settingsPatch)
           .eq("business_id", businessId)
           .select("*");
 
-        const { data, error } = await query;
-
         if (error) {
-          if (/maps_url/i.test(error.message) && "maps_url" in settingsPatch) {
+          if (
+            dbType === "manual" &&
+            /maps_url/i.test(error.message) &&
+            "maps_url" in settingsPatch
+          ) {
             const mapsValue = settingsPatch.maps_url;
             delete settingsPatch.maps_url;
             settingsPatch.google_maps_url = mapsValue;
@@ -176,6 +180,7 @@ async function handleUpdate(request: Request) {
             settingsUpdated = (retryMaps.data?.length ?? 0) > 0;
           } else if (/restaurant_name/i.test(error.message)) {
             delete settingsPatch.restaurant_name;
+            if (body.name !== undefined) settingsPatch.name = body.name.trim();
             const retry = await supabase
               .from("restaurant_settings")
               .update(settingsPatch)
@@ -209,7 +214,6 @@ async function handleUpdate(request: Request) {
         }
       }
 
-      // Fallback by slug
       if (!settingsUpdated && slug) {
         const { data, error } = await supabase
           .from("restaurant_settings")
@@ -232,7 +236,6 @@ async function handleUpdate(request: Request) {
       }
     }
 
-    // ── businesses ───────────────────────────────────────────────
     if (Object.keys(businessesPatch).length > 0) {
       if (businessId) {
         const byId = await supabase

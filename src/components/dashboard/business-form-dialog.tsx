@@ -39,6 +39,9 @@ type FormState = {
   phone: string;
   wifi_password: string;
   googleMapsUrl: string;
+  logo_url: string;
+  yoltarifi_url: string;
+  değerlendirme_url: string;
 };
 
 const emptyForm: FormState = {
@@ -47,13 +50,16 @@ const emptyForm: FormState = {
   slug: "",
   email: "",
   password: "",
-  video_url: STOCK_VIDEOS[0].file,
+  video_url: STOCK_VIDEOS[0].url,
   primary_color: "#4c7a70",
   secondary_color: "#4A5D4E",
   instagram_url: "",
   phone: "",
   wifi_password: "",
   googleMapsUrl: "",
+  logo_url: "",
+  yoltarifi_url: "",
+  değerlendirme_url: "",
 };
 
 export function BusinessFormDialog({
@@ -93,6 +99,8 @@ export function BusinessFormDialog({
     e.preventDefault();
     setIsPending(true);
 
+    const isManual = form.engine === "manual";
+
     try {
       const res = await fetch("/api/create-business", {
         method: "POST",
@@ -103,14 +111,21 @@ export function BusinessFormDialog({
           slug: form.slug,
           email: form.email,
           password: form.password,
-          video_url:
-            form.engine === "manual" ? form.video_url : undefined,
+          video_url: form.video_url,
           primary_color: form.primary_color,
           secondary_color: form.secondary_color,
           instagram_url: form.instagram_url || undefined,
-          phone: form.phone || undefined,
-          wifi_password: form.wifi_password || undefined,
-          googleMapsUrl: form.googleMapsUrl || undefined,
+          ...(isManual
+            ? {
+                phone: form.phone || undefined,
+                wifi_password: form.wifi_password || undefined,
+                googleMapsUrl: form.googleMapsUrl || undefined,
+              }
+            : {
+                logo_url: form.logo_url || undefined,
+                yoltarifi_url: form.yoltarifi_url || undefined,
+                değerlendirme_url: form.değerlendirme_url || undefined,
+              }),
         }),
       });
 
@@ -144,6 +159,8 @@ export function BusinessFormDialog({
       setIsPending(false);
     }
   }
+
+  const isManual = form.engine === "manual";
 
   return (
     <>
@@ -211,10 +228,8 @@ export function BusinessFormDialog({
               />
               <p className="text-xs text-muted-foreground">
                 Menü URL:{" "}
-                {form.engine === "manual"
-                  ? "qr.erp12van.com"
-                  : "menu.erp12van.com"}
-                /{form.slug || "slug"}
+                {isManual ? "qr.erp12van.com" : "menu.erp12van.com"}/
+                {form.slug || "slug"}
               </p>
             </div>
 
@@ -250,22 +265,20 @@ export function BusinessFormDialog({
               <Label htmlFor="video_url">Stok Video</Label>
               <select
                 id="video_url"
-                disabled={form.engine !== "manual"}
                 value={form.video_url}
                 onChange={(e) => updateField("video_url", e.target.value)}
                 className={cn(
-                  "flex h-10 w-full rounded-lg border border-input bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
+                  "flex h-10 w-full rounded-lg border border-input bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30"
                 )}
               >
                 {STOCK_VIDEOS.map((video) => (
-                  <option key={video.file} value={video.file}>
+                  <option key={video.url} value={video.url}>
                     {video.label}
                   </option>
                 ))}
               </select>
               <p className="text-xs text-muted-foreground">
-                Yalnızca Manuel SaaS tipinde aktif. Entegrasyonlu seçiliyken
-                devre dışı.
+                Manuel ve Entegrasyonlu için aynı stok video listesi
               </p>
             </div>
 
@@ -278,7 +291,6 @@ export function BusinessFormDialog({
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
-                      aria-label="Birincil renk seçici"
                       value={form.primary_color}
                       onChange={(e) =>
                         updateField("primary_color", e.target.value)
@@ -301,7 +313,6 @@ export function BusinessFormDialog({
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
-                      aria-label="İkincil renk seçici"
                       value={form.secondary_color}
                       onChange={(e) =>
                         updateField("secondary_color", e.target.value)
@@ -325,7 +336,7 @@ export function BusinessFormDialog({
                 <Input
                   id="instagram_url"
                   type="url"
-                  placeholder="https://instagram.com/patiswissvan"
+                  placeholder="https://instagram.com/..."
                   value={form.instagram_url}
                   onChange={(e) =>
                     updateField("instagram_url", e.target.value)
@@ -333,43 +344,88 @@ export function BusinessFormDialog({
                 />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-2">
-                  <Label htmlFor="phone">Telefon Numarası</Label>
-                  <Input
-                    id="phone"
-                    type="tel"
-                    placeholder="+90 5xx xxx xx xx"
-                    value={form.phone}
-                    onChange={(e) => updateField("phone", e.target.value)}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="wifi_password">Wi-Fi Şifresi</Label>
-                  <Input
-                    id="wifi_password"
-                    placeholder="ornekWifi123"
-                    value={form.wifi_password}
-                    onChange={(e) =>
-                      updateField("wifi_password", e.target.value)
-                    }
-                    autoComplete="off"
-                  />
-                </div>
-              </div>
+              {isManual ? (
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-2">
+                      <Label htmlFor="phone">Telefon Numarası</Label>
+                      <Input
+                        id="phone"
+                        type="tel"
+                        placeholder="+90 5xx xxx xx xx"
+                        value={form.phone}
+                        onChange={(e) => updateField("phone", e.target.value)}
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="wifi_password">Wi-Fi Şifresi</Label>
+                      <Input
+                        id="wifi_password"
+                        placeholder="ornekWifi123"
+                        value={form.wifi_password}
+                        onChange={(e) =>
+                          updateField("wifi_password", e.target.value)
+                        }
+                        autoComplete="off"
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid gap-2">
-                <Label htmlFor="googleMapsUrl">Google Maps Konum Linki</Label>
-                <Input
-                  id="googleMapsUrl"
-                  type="url"
-                  placeholder="https://maps.app.goo.gl/... veya https://goo.gl/maps/..."
-                  value={form.googleMapsUrl}
-                  onChange={(e) =>
-                    updateField("googleMapsUrl", e.target.value)
-                  }
-                />
-              </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="googleMapsUrl">
+                      Google Maps Konum Linki
+                    </Label>
+                    <Input
+                      id="googleMapsUrl"
+                      type="url"
+                      placeholder="https://maps.app.goo.gl/..."
+                      value={form.googleMapsUrl}
+                      onChange={(e) =>
+                        updateField("googleMapsUrl", e.target.value)
+                      }
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="grid gap-2">
+                    <Label htmlFor="logo_url">Logo URL</Label>
+                    <Input
+                      id="logo_url"
+                      type="url"
+                      placeholder="https://..."
+                      value={form.logo_url}
+                      onChange={(e) => updateField("logo_url", e.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="yoltarifi_url">Yol Tarifi URL</Label>
+                    <Input
+                      id="yoltarifi_url"
+                      type="url"
+                      placeholder="https://..."
+                      value={form.yoltarifi_url}
+                      onChange={(e) =>
+                        updateField("yoltarifi_url", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="değerlendirme_url">
+                      Değerlendirme URL
+                    </Label>
+                    <Input
+                      id="değerlendirme_url"
+                      type="url"
+                      placeholder="https://..."
+                      value={form.değerlendirme_url}
+                      onChange={(e) =>
+                        updateField("değerlendirme_url", e.target.value)
+                      }
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             <DialogFooter className="pt-2">

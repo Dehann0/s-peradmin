@@ -3,8 +3,7 @@ import { NextResponse } from "next/server";
 import { getMenuUrl, type EngineType } from "@/lib/engines";
 import { getSupabase } from "@/lib/supabase";
 import {
-  STOCK_VIDEO_FILES,
-  buildStockVideoPublicUrl,
+  STOCK_VIDEO_URLS,
   type CreateBusinessPayload,
 } from "@/types/business";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -35,10 +34,8 @@ function validate(body: Body): string | null {
   if (!body.password || body.password.length < 6) {
     return "Şifre en az 6 karakter olmalı.";
   }
-  if (body.engine === "manual" && body.video_url) {
-    if (!STOCK_VIDEO_FILES.includes(body.video_url as (typeof STOCK_VIDEO_FILES)[number])) {
-      return "Geçersiz stok video seçimi.";
-    }
+  if (body.video_url && !STOCK_VIDEO_URLS.includes(body.video_url)) {
+    return "Geçersiz stok video seçimi.";
   }
   return null;
 }
@@ -99,10 +96,9 @@ async function rollback(
 /**
  * Create flow (FK-safe order):
  * 1) auth.users
- * 2) businesses  ← parent of restaurant_settings.business_id
+ * 2) businesses
  * 3) restaurant_settings
  * 4) admin_businesses
- * Never DROP/ALTER.
  */
 export async function POST(request: Request) {
   let body: Body;
@@ -129,27 +125,8 @@ export async function POST(request: Request) {
   const primary_color = (body.primary_color || DEFAULT_PRIMARY).trim();
   const secondary_color = (body.secondary_color || DEFAULT_SECONDARY).trim();
   const instagram_url = body.instagram_url?.trim() || null;
-  const phone = body.phone?.trim() || null;
-  const wifi_password = body.wifi_password?.trim() || null;
-  const maps_url =
-    (
-      body.googleMapsUrl ||
-      body.google_maps_url ||
-      body.maps_url ||
-      ""
-    ).trim() || null;
-  const videoFile =
-    engine === "manual" && body.video_url ? body.video_url : null;
-
-  // Full public URL for Manual SaaS bucket (restaurant-assets)
-  let video_url: string | null = null;
-  if (videoFile) {
-    const manualBase =
-      process.env.MANUAL_SUPABASE_URL?.replace(/\/$/, "") || "";
-    video_url = manualBase
-      ? buildStockVideoPublicUrl(manualBase, videoFile)
-      : videoFile;
-  }
+  // Same stock URL for manual + integrated — save as-is
+  const video_url = body.video_url?.trim() || null;
 
   let userId: string | null = null;
   let businessId: string | null = null;
@@ -184,12 +161,10 @@ export async function POST(request: Request) {
     businessId = userId || randomUUID();
 
     if (!userId) {
-      // Auth returned no id — still proceed with generated businessId,
-      // but we cannot link auth cleanup later.
       userId = businessId;
     }
 
-    // ─── STEP 2: businesses (MUST be first — FK parent) ──────────
+    // ─── STEP 2: businesses (FK parent) ──────────────────────────
     const businessPayload = {
       id: businessId,
       name,
@@ -206,7 +181,6 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (error) {
-        // Fallback: some schemas use business_id instead of id
         const alt = await supabase
           .from("businesses")
           .insert({
@@ -240,24 +214,43 @@ export async function POST(request: Request) {
 
     businessesInserted = true;
 
-    // ─── STEP 3: restaurant_settings (after businesses FK) ───────
-    const settingsPayload: Record<string, unknown> = {
-      business_id: businessId,
-      slug,
-      name,
-      restaurant_name: name,
-      is_active: true,
-      primary_color,
-      secondary_color,
-      instagram_url,
-      phone,
-      wifi_password,
-      maps_url,
-    };
-
-    if (video_url) {
-      settingsPayload.video_url = video_url;
-    }
+    // ─── STEP 3: restaurant_settings ─────────────────────────────
+    // Integrated: NEVER send maps_url, phone, wifi_password, about, address
+    const settingsPayload: Record<string, unknown> =
+      engine === "integrated"
+        ? {
+            business_id: businessId,
+            slug,
+            restaurant_name: name,
+            is_active: true,
+            primary_color,
+            secondary_color,
+            video_url,
+            logo_url: body.logo_url?.trim() || null,
+            instagram_url,
+            yoltarifi_url: body.yoltarifi_url?.trim() || null,
+            değerlendirme_url: body.değerlendirme_url?.trim() || null,
+          }
+        : {
+            business_id: businessId,
+            slug,
+            name,
+            restaurant_name: name,
+            is_active: true,
+            primary_color,
+            secondary_color,
+            video_url,
+            instagram_url,
+            phone: body.phone?.trim() || null,
+            wifi_password: body.wifi_password?.trim() || null,
+            maps_url:
+              (
+                body.googleMapsUrl ||
+                body.google_maps_url ||
+                body.maps_url ||
+                ""
+              ).trim() || null,
+          };
 
     let settingsRow: Record<string, unknown> | null = null;
 
@@ -269,10 +262,14 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (error) {
-        // Retry: maps_url → google_maps_url if column name differs
-        if (/maps_url/i.test(error.message) && maps_url) {
+        if (
+          /maps_url/i.test(error.message) &&
+          engine === "manual" &&
+          settingsPayload.maps_url
+        ) {
+          const mapsValue = settingsPayload.maps_url;
           delete settingsPayload.maps_url;
-          settingsPayload.google_maps_url = maps_url;
+          settingsPayload.google_maps_url = mapsValue;
           const retryMaps = await supabase
             .from("restaurant_settings")
             .insert(settingsPayload)
@@ -296,8 +293,8 @@ export async function POST(request: Request) {
             );
           }
         } else if (/restaurant_name/i.test(error.message)) {
-          // Retry without restaurant_name if column doesn't exist
           delete settingsPayload.restaurant_name;
+          if (!settingsPayload.name) settingsPayload.name = name;
           const retry = await supabase
             .from("restaurant_settings")
             .insert(settingsPayload)
@@ -320,7 +317,6 @@ export async function POST(request: Request) {
           }
           settingsRow = (retry.data as Record<string, unknown>) ?? null;
         } else if (/column .*name/i.test(error.message)) {
-          // Schema uses restaurant_name only
           delete settingsPayload.name;
           const retry = await supabase
             .from("restaurant_settings")
@@ -351,11 +347,9 @@ export async function POST(request: Request) {
             businessesInserted,
             adminLinked,
           });
-          return stepError(
-            "restaurant_settings.insert",
-            error.message,
-            { businessId }
-          );
+          return stepError("restaurant_settings.insert", error.message, {
+            businessId,
+          });
         }
       } else {
         settingsRow = (data as Record<string, unknown>) ?? null;
@@ -364,7 +358,7 @@ export async function POST(request: Request) {
 
     settingsInserted = true;
 
-    // ─── STEP 4: admin_businesses link ───────────────────────────
+    // ─── STEP 4: admin_businesses ────────────────────────────────
     {
       const { error } = await supabase.from("admin_businesses").insert({
         user_id: userId,
@@ -388,14 +382,12 @@ export async function POST(request: Request) {
 
     adminLinked = true;
 
-    const menuUrl = getMenuUrl(engine, slug);
-
     return NextResponse.json({
       success: true,
       data: {
         userId,
         businessId,
-        menuUrl,
+        menuUrl: getMenuUrl(engine, slug),
         business: businessRow,
         restaurant: settingsRow,
       },
