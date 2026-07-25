@@ -341,7 +341,8 @@ async function handleUpdate(request: Request) {
       );
     }
 
-    // Manual: sync panel email/password to auth.users + recoverable metadata
+    // Manual: update shop-owner auth via Admin API (service role).
+    // NEVER use supabase.auth.updateUser() — that targets the current session.
     let authUpdated = false;
     if (dbType === "manual" && businessId != null) {
       const email =
@@ -349,7 +350,21 @@ async function handleUpdate(request: Request) {
       const password =
         body.password !== undefined ? String(body.password ?? "") : "";
 
-      if (email || password) {
+      const wantsEmail = Boolean(email);
+      const wantsPassword = Boolean(password);
+
+      if (wantsEmail || wantsPassword) {
+        if (wantsPassword && password.length < 6) {
+          return NextResponse.json(
+            {
+              success: false,
+              step: "auth.admin.updateUserById",
+              error: "Şifre en az 6 karakter olmalı.",
+            },
+            { status: 400 }
+          );
+        }
+
         let userId = String(businessId);
         const { data: link } = await supabase
           .from("admin_businesses")
@@ -358,63 +373,85 @@ async function handleUpdate(request: Request) {
           .maybeSingle();
         if (link?.user_id) userId = String(link.user_id);
 
-        const authPatch: {
+        const { data: existing, error: getUserError } =
+          await supabase.auth.admin.getUserById(userId);
+
+        if (getUserError || !existing?.user) {
+          return NextResponse.json(
+            {
+              success: false,
+              step: "auth.admin.getUserById",
+              error:
+                getUserError?.message ||
+                `Dükkan sahibi auth kullanıcısı bulunamadı (user_id=${userId}).`,
+            },
+            { status: 404 }
+          );
+        }
+
+        const prevMeta =
+          (existing.user.user_metadata as Record<string, unknown>) ?? {};
+
+        // Only Admin API — password/email for the shop owner userId
+        const attributes: {
           email?: string;
           password?: string;
-          user_metadata?: Record<string, string>;
-        } = {};
+          email_confirm?: boolean;
+          user_metadata?: Record<string, unknown>;
+        } = {
+          user_metadata: { ...prevMeta },
+        };
 
-        if (email) {
-          authPatch.email = email.toLowerCase();
-          authPatch.user_metadata = {
-            ...(authPatch.user_metadata ?? {}),
+        if (wantsEmail) {
+          attributes.email = email.toLowerCase();
+          attributes.email_confirm = true;
+          attributes.user_metadata = {
+            ...attributes.user_metadata,
             panel_email: email.toLowerCase(),
           };
         }
-        if (password) {
-          if (password.length < 6) {
-            return NextResponse.json(
-              {
-                success: false,
-                step: "auth.updateUser",
-                error: "Şifre en az 6 karakter olmalı.",
-              },
-              { status: 400 }
-            );
-          }
-          authPatch.password = password;
-          authPatch.user_metadata = {
-            ...(authPatch.user_metadata ?? {}),
+
+        if (wantsPassword) {
+          attributes.password = password;
+          attributes.user_metadata = {
+            ...attributes.user_metadata,
             panel_password: password,
           };
         }
 
-        // Merge existing metadata so we don't wipe restaurant_name/slug
-        const { data: existing } =
-          await supabase.auth.admin.getUserById(userId);
-        const prevMeta =
-          (existing?.user?.user_metadata as Record<string, unknown>) ?? {};
-        authPatch.user_metadata = {
-          ...Object.fromEntries(
-            Object.entries(prevMeta).map(([k, v]) => [k, String(v ?? "")])
-          ),
-          ...(authPatch.user_metadata ?? {}),
-        };
+        const { data: updated, error: authError } =
+          await supabase.auth.admin.updateUserById(userId, attributes);
 
-        const { error: authError } = await supabase.auth.admin.updateUserById(
-          userId,
-          authPatch
-        );
         if (authError) {
+          const detail =
+            authError.message ||
+            (authError as { error_description?: string }).error_description ||
+            (typeof authError === "object"
+              ? JSON.stringify(authError)
+              : String(authError));
           return NextResponse.json(
             {
               success: false,
-              step: "auth.updateUser",
-              error: authError.message,
+              step: "auth.admin.updateUserById",
+              error: detail || "Auth kullanıcı güncellenemedi.",
+              user_id: userId,
             },
             { status: 400 }
           );
         }
+
+        if (!updated?.user) {
+          return NextResponse.json(
+            {
+              success: false,
+              step: "auth.admin.updateUserById",
+              error: "Auth güncellemesi boş döndü.",
+              user_id: userId,
+            },
+            { status: 400 }
+          );
+        }
+
         authUpdated = true;
       }
     }

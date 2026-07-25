@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef } from "react";
+import { useCallback, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { QRCodeCanvas } from "qrcode.react";
-import { Download, ExternalLink } from "lucide-react";
+import { Download, ExternalLink, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -14,9 +16,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { getMenuUrl, type EngineType } from "@/lib/engines";
 
-/** Preview size (UI). Download renders a separate high-res canvas. */
 const PREVIEW_SIZE = 280;
-/** Print / sticker quality — native QR modules, not upscaled. */
+/** Native QR render size for download (sharp modules, no upscale). */
 const DOWNLOAD_SIZE = 2048;
 
 type QrCodeDialogProps = {
@@ -27,6 +28,74 @@ type QrCodeDialogProps = {
   engine: EngineType;
 };
 
+function waitForPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => resolve());
+    });
+  });
+}
+
+/**
+ * Render a fresh high-res QR off-DOM and export PNG.
+ * Avoids zero-size / overflow-hidden canvas bugs that blur downloads.
+ */
+async function downloadHiResQrPng(menuUrl: string, slug: string) {
+  const host = document.createElement("div");
+  host.setAttribute("aria-hidden", "true");
+  host.style.cssText = [
+    "position:fixed",
+    "left:-99999px",
+    "top:0",
+    `width:${DOWNLOAD_SIZE}px`,
+    `height:${DOWNLOAD_SIZE}px`,
+    "pointer-events:none",
+    "opacity:0",
+  ].join(";");
+  document.body.appendChild(host);
+
+  const root = createRoot(host);
+
+  try {
+    root.render(
+      <QRCodeCanvas
+        value={menuUrl}
+        size={DOWNLOAD_SIZE}
+        level="H"
+        includeMargin
+        marginSize={4}
+        bgColor="#ffffff"
+        fgColor="#0a0f16"
+      />
+    );
+
+    await waitForPaint();
+    // Extra tick — ensure canvas bitmap is fully drawn
+    await new Promise((r) => setTimeout(r, 50));
+
+    const canvas = host.querySelector("canvas");
+    if (!canvas) {
+      throw new Error("QR canvas oluşturulamadı.");
+    }
+
+    // Guard: must be true high-res, not a tiny preview upscale
+    if (canvas.width < 1024 || canvas.height < 1024) {
+      throw new Error(
+        `QR çözünürlüğü yetersiz (${canvas.width}×${canvas.height}).`
+      );
+    }
+
+    const dataUrl = canvas.toDataURL("image/png");
+    const link = document.createElement("a");
+    link.download = `${slug}-menu-qr-${canvas.width}px.png`;
+    link.href = dataUrl;
+    link.click();
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+}
+
 export function QrCodeDialog({
   open,
   onOpenChange,
@@ -34,19 +103,24 @@ export function QrCodeDialog({
   slug,
   engine,
 }: QrCodeDialogProps) {
-  const downloadWrapRef = useRef<HTMLDivElement>(null);
   const menuUrl = getMenuUrl(engine, slug);
+  const [downloading, setDownloading] = useState(false);
 
-  function handleDownload() {
-    const canvas = downloadWrapRef.current?.querySelector("canvas");
-    if (!canvas) return;
-
-    const link = document.createElement("a");
-    link.download = `${slug}-menu-qr-${DOWNLOAD_SIZE}px.png`;
-    // Highest fidelity PNG from the native high-res QR canvas
-    link.href = canvas.toDataURL("image/png");
-    link.click();
-  }
+  const handleDownload = useCallback(async () => {
+    setDownloading(true);
+    try {
+      await downloadHiResQrPng(menuUrl, slug);
+    } catch (err) {
+      console.error(err);
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "QR indirilemedi. Tekrar deneyin."
+      );
+    } finally {
+      setDownloading(false);
+    }
+  }, [menuUrl, slug]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -58,7 +132,7 @@ export function QrCodeDialog({
               ? "Manuel SaaS menü adresi"
               : "Entegrasyonlu ERP12 menü adresi"}
             {" · "}
-            İndirme: {DOWNLOAD_SIZE}×{DOWNLOAD_SIZE}px yüksek kalite
+            İndirme: {DOWNLOAD_SIZE}×{DOWNLOAD_SIZE}px
           </DialogDescription>
         </DialogHeader>
 
@@ -73,25 +147,6 @@ export function QrCodeDialog({
               bgColor="#ffffff"
               fgColor="#0a0f16"
             />
-          </div>
-
-          {/* Off-screen native high-res QR — crisp modules for download */}
-          <div
-            ref={downloadWrapRef}
-            aria-hidden
-            className="pointer-events-none absolute h-0 w-0 overflow-hidden opacity-0"
-          >
-            {open && (
-              <QRCodeCanvas
-                value={menuUrl}
-                size={DOWNLOAD_SIZE}
-                level="H"
-                includeMargin
-                marginSize={4}
-                bgColor="#ffffff"
-                fgColor="#0a0f16"
-              />
-            )}
           </div>
 
           <a
@@ -109,8 +164,12 @@ export function QrCodeDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Kapat
           </Button>
-          <Button onClick={handleDownload}>
-            <Download className="size-4" />
+          <Button onClick={handleDownload} disabled={downloading}>
+            {downloading ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Download className="size-4" />
+            )}
             Yüksek Kalite PNG İndir
           </Button>
         </DialogFooter>
