@@ -45,8 +45,8 @@ export function DeleteBusinessDialog({
           business_id: restaurant.business_id,
           slug: restaurant.slug,
           db_type: dbType,
-          // Create flow uses same UUID for auth user + business
-          user_id: restaurant.business_id,
+          // Manual create flow: auth user id == business_id (UUID)
+          user_id: dbType === "manual" ? restaurant.business_id : undefined,
         }),
       });
 

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { coerceBusinessId } from "@/lib/business-id";
+import { licenseFieldsForDb } from "@/lib/license";
 import { getSupabase } from "@/lib/supabase";
 import {
   DB_DEGERLENDIRME_URL,
@@ -10,7 +12,7 @@ import {
 export const runtime = "nodejs";
 
 type UpdateBody = {
-  business_id: string;
+  business_id: string | number;
   slug?: string;
   db_type: DbType;
   name?: string;
@@ -30,6 +32,8 @@ type UpdateBody = {
   yoltarifi_url?: string | null;
   degerlendirmeUrl?: string | null;
   degerlendirme_url?: string | null;
+  license_start?: string | null;
+  license_end?: string | null;
 };
 
 function isDbType(value: unknown): value is DbType {
@@ -56,7 +60,7 @@ async function handleUpdate(request: Request) {
     );
   }
 
-  const businessId = String(body.business_id ?? "").trim();
+  const rawBusinessId = String(body.business_id ?? "").trim();
   const slug = String(body.slug ?? "").trim();
   const dbType = body.db_type;
 
@@ -67,12 +71,15 @@ async function handleUpdate(request: Request) {
     );
   }
 
-  if (!businessId && !slug) {
+  if (!rawBusinessId && !slug) {
     return NextResponse.json(
       { success: false, error: "business_id veya slug zorunlu." },
       { status: 400 }
     );
   }
+
+  // Integrated schema uses bigint ids — never pass UUID strings
+  const businessId = coerceBusinessId(dbType, rawBusinessId);
 
   if (
     body.video_url &&
@@ -171,6 +178,20 @@ async function handleUpdate(request: Request) {
       if (mapsIncoming !== undefined) {
         settingsPatch.maps_url = mapsIncoming?.trim() || null;
       }
+    }
+
+    if (
+      body.license_start !== undefined ||
+      body.license_end !== undefined
+    ) {
+      Object.assign(
+        settingsPatch,
+        licenseFieldsForDb(
+          dbType,
+          body.license_start ?? null,
+          body.license_end ?? null
+        )
+      );
     }
 
     let settingsUpdated = false;

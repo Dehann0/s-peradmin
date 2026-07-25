@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { coerceBusinessId } from "@/lib/business-id";
 import { getSupabase } from "@/lib/supabase";
 import type { DbType } from "@/types/business";
 
 export const runtime = "nodejs";
 
 type DeleteBody = {
-  business_id: string;
+  business_id: string | number;
   slug?: string;
   db_type: DbType;
   user_id?: string | null;
@@ -36,10 +37,10 @@ async function handleDelete(request: Request) {
     );
   }
 
-  const businessId = String(body.business_id ?? "").trim();
   const slug = String(body.slug ?? "").trim();
   const dbType = body.db_type;
   let userId = body.user_id ? String(body.user_id).trim() : "";
+  const businessId = coerceBusinessId(dbType, body.business_id);
 
   if (!isDbType(dbType)) {
     return NextResponse.json(
@@ -48,7 +49,7 @@ async function handleDelete(request: Request) {
     );
   }
 
-  if (!businessId && !slug) {
+  if (businessId == null && !slug) {
     return NextResponse.json(
       { success: false, error: "business_id veya slug zorunlu." },
       { status: 400 }
@@ -60,8 +61,8 @@ async function handleDelete(request: Request) {
   try {
     const supabase = getSupabase(dbType);
 
-    // Resolve user_id from admin_businesses if not provided
-    if (!userId && businessId) {
+    // Resolve user_id from admin_businesses if not provided (Manual only)
+    if (dbType === "manual" && !userId && businessId != null) {
       const { data: link } = await supabase
         .from("admin_businesses")
         .select("user_id")
@@ -71,15 +72,14 @@ async function handleDelete(request: Request) {
       if (link?.user_id) {
         userId = String(link.user_id);
       } else {
-        // Create flow often uses same UUID for user + business
-        userId = businessId;
+        userId = String(businessId);
       }
     }
 
     // a) restaurant_settings
     {
       let deleted = false;
-      if (businessId) {
+      if (businessId != null) {
         const { error, count } = await supabase
           .from("restaurant_settings")
           .delete({ count: "exact" })
@@ -116,10 +116,10 @@ async function handleDelete(request: Request) {
       steps.restaurant_settings = deleted ? "deleted" : "not_found";
     }
 
-    // b) admin_businesses
-    {
+    // b) admin_businesses (Manual only — Integrated has no auth link)
+    if (dbType === "manual") {
       let deleted = false;
-      if (businessId) {
+      if (businessId != null) {
         const { error, count } = await supabase
           .from("admin_businesses")
           .delete({ count: "exact" })
@@ -138,6 +138,8 @@ async function handleDelete(request: Request) {
         deleted = (count ?? 0) > 0;
       }
       steps.admin_businesses = deleted ? "deleted" : "not_found";
+    } else {
+      steps.admin_businesses = "skipped";
     }
 
     // c) businesses (FK parent — last among tables)

@@ -18,6 +18,7 @@ import { QrCodeDialog } from "@/components/dashboard/qr-code-dialog";
 import { ENGINE_LABELS, type EngineType } from "@/lib/engines";
 import { cn, slugify } from "@/lib/utils";
 import { LogoUploadField } from "@/components/dashboard/logo-upload-field";
+import { defaultLicenseRange } from "@/lib/license";
 import { STOCK_VIDEOS } from "@/types/business";
 
 type BusinessFormDialogProps = {
@@ -43,25 +44,32 @@ type FormState = {
   logoUrl: string;
   yolTarifiUrl: string;
   degerlendirmeUrl: string;
+  license_start: string;
+  license_end: string;
 };
 
-const emptyForm: FormState = {
-  engine: "manual",
-  name: "",
-  slug: "",
-  email: "",
-  password: "",
-  video_url: STOCK_VIDEOS[0].url,
-  primary_color: "#4c7a70",
-  secondary_color: "#4A5D4E",
-  instagram_url: "",
-  phone: "",
-  wifi_password: "",
-  googleMapsUrl: "",
-  logoUrl: "",
-  yolTarifiUrl: "",
-  degerlendirmeUrl: "",
-};
+function makeEmptyForm(engine: EngineType = "manual"): FormState {
+  const range = defaultLicenseRange();
+  return {
+    engine,
+    name: "",
+    slug: "",
+    email: "",
+    password: "",
+    video_url: STOCK_VIDEOS[0].url,
+    primary_color: "#4c7a70",
+    secondary_color: "#4A5D4E",
+    instagram_url: "",
+    phone: "",
+    wifi_password: "",
+    googleMapsUrl: "",
+    logoUrl: "",
+    yolTarifiUrl: "",
+    degerlendirmeUrl: "",
+    license_start: range.start,
+    license_end: range.end,
+  };
+}
 
 export function BusinessFormDialog({
   open,
@@ -69,10 +77,9 @@ export function BusinessFormDialog({
   defaultEngine = "manual",
   onCreated,
 }: BusinessFormDialogProps) {
-  const [form, setForm] = useState<FormState>({
-    ...emptyForm,
-    engine: defaultEngine,
-  });
+  const [form, setForm] = useState<FormState>(() =>
+    makeEmptyForm(defaultEngine)
+  );
   const [slugTouched, setSlugTouched] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -82,7 +89,7 @@ export function BusinessFormDialog({
 
   useEffect(() => {
     if (!open) return;
-    setForm({ ...emptyForm, engine: defaultEngine });
+    setForm(makeEmptyForm(defaultEngine));
     setSlugTouched(false);
   }, [open, defaultEngine]);
 
@@ -117,6 +124,8 @@ export function BusinessFormDialog({
           primary_color: form.primary_color,
           secondary_color: form.secondary_color,
           instagramUrl: form.instagram_url || undefined,
+          license_start: form.license_start || undefined,
+          license_end: form.license_end || undefined,
           ...(isManual
             ? {
                 phone: form.phone || undefined,
@@ -283,6 +292,41 @@ export function BusinessFormDialog({
               </select>
               <p className="text-xs text-muted-foreground">
                 Manuel ve Entegrasyonlu için aynı stok video listesi
+              </p>
+            </div>
+
+            <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
+              <p className="text-sm font-medium">Lisans Süresi</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="license_start">Başlangıç</Label>
+                  <Input
+                    id="license_start"
+                    type="date"
+                    value={form.license_start}
+                    onChange={(e) =>
+                      updateField("license_start", e.target.value)
+                    }
+                    required
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="license_end">Bitiş</Label>
+                  <Input
+                    id="license_end"
+                    type="date"
+                    value={form.license_end}
+                    onChange={(e) =>
+                      updateField("license_end", e.target.value)
+                    }
+                    required
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {isManual
+                  ? "Adminli: başlangıç → updated_at · bitiş → license_end_date (date)"
+                  : "Entegrasyonlu: başlangıç → created_at · bitiş → license_end_date (timestamptz)"}
               </p>
             </div>
 

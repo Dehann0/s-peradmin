@@ -15,6 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import {
+  defaultLicenseRange,
+  toDateInputValue,
+} from "@/lib/license";
 import { LogoUploadField } from "@/components/dashboard/logo-upload-field";
 import {
   STOCK_VIDEOS,
@@ -42,6 +46,8 @@ type FormState = {
   logoUrl: string;
   yolTarifiUrl: string;
   degerlendirmeUrl: string;
+  license_start: string;
+  license_end: string;
 };
 
 export function EditBusinessDialog({
@@ -50,23 +56,29 @@ export function EditBusinessDialog({
   restaurant,
   onUpdated,
 }: EditBusinessDialogProps) {
-  const [form, setForm] = useState<FormState>({
-    name: "",
-    video_url: STOCK_VIDEOS[0].url,
-    primary_color: "#4c7a70",
-    secondary_color: "#4A5D4E",
-    instagram_url: "",
-    phone: "",
-    wifi_password: "",
-    googleMapsUrl: "",
-    logoUrl: "",
-    yolTarifiUrl: "",
-    degerlendirmeUrl: "",
+  const [form, setForm] = useState<FormState>(() => {
+    const range = defaultLicenseRange();
+    return {
+      name: "",
+      video_url: STOCK_VIDEOS[0].url,
+      primary_color: "#4c7a70",
+      secondary_color: "#4A5D4E",
+      instagram_url: "",
+      phone: "",
+      wifi_password: "",
+      googleMapsUrl: "",
+      logoUrl: "",
+      yolTarifiUrl: "",
+      degerlendirmeUrl: "",
+      license_start: range.start,
+      license_end: range.end,
+    };
   });
   const [isPending, setIsPending] = useState(false);
 
   useEffect(() => {
     if (!open || !restaurant) return;
+    const range = defaultLicenseRange();
     setForm({
       name: restaurant.name ?? "",
       video_url: matchStockVideoUrl(restaurant.video_url),
@@ -80,6 +92,10 @@ export function EditBusinessDialog({
       logoUrl: restaurant.logo_url || "",
       yolTarifiUrl: restaurant.yoltarifi_url || "",
       degerlendirmeUrl: restaurant.degerlendirme_url || "",
+      license_start:
+        toDateInputValue(restaurant.license_start) || range.start,
+      license_end:
+        toDateInputValue(restaurant.license_end_date) || range.end,
     });
   }, [open, restaurant]);
 
@@ -109,6 +125,8 @@ export function EditBusinessDialog({
           secondary_color: form.secondary_color,
           video_url: form.video_url,
           instagramUrl: form.instagram_url || null,
+          license_start: form.license_start || null,
+          license_end: form.license_end || null,
           ...(isManual
             ? {
                 phone: form.phone || null,
@@ -192,6 +210,39 @@ export function EditBusinessDialog({
                 </option>
               ))}
             </select>
+          </div>
+
+          <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
+            <p className="text-sm font-medium">Lisans Süresi</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="edit_license_start">Başlangıç</Label>
+                <Input
+                  id="edit_license_start"
+                  type="date"
+                  value={form.license_start}
+                  onChange={(e) =>
+                    updateField("license_start", e.target.value)
+                  }
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit_license_end">Bitiş</Label>
+                <Input
+                  id="edit_license_end"
+                  type="date"
+                  value={form.license_end}
+                  onChange={(e) => updateField("license_end", e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isManual
+                ? "Adminli: başlangıç → updated_at · bitiş → license_end_date (date)"
+                : "Entegrasyonlu: başlangıç → created_at · bitiş → license_end_date (timestamptz)"}
+            </p>
           </div>
 
           <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">

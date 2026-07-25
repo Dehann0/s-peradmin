@@ -1,6 +1,10 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { getMenuUrl, type EngineType } from "@/lib/engines";
+import {
+  defaultLicenseRange,
+  licenseFieldsForDb,
+} from "@/lib/license";
 import { getSupabase } from "@/lib/supabase";
 import {
   DB_DEGERLENDIRME_URL,
@@ -64,30 +68,41 @@ async function rollback(
   supabase: SupabaseClient,
   opts: {
     userId: string | null;
-    businessId: string | null;
+    businessId: string | number | null;
     settingsInserted: boolean;
     businessesInserted: boolean;
     adminLinked: boolean;
+    slug?: string;
   }
 ) {
-  const { userId, businessId, settingsInserted, businessesInserted, adminLinked } =
-    opts;
+  const {
+    userId,
+    businessId,
+    settingsInserted,
+    businessesInserted,
+    adminLinked,
+    slug,
+  } = opts;
 
   try {
-    if (adminLinked && businessId) {
+    if (adminLinked && businessId != null) {
       await supabase
         .from("admin_businesses")
         .delete()
         .eq("business_id", businessId);
     }
-    if (settingsInserted && businessId) {
+    if (settingsInserted && businessId != null) {
       await supabase
         .from("restaurant_settings")
         .delete()
         .eq("business_id", businessId);
+    } else if (settingsInserted && slug) {
+      await supabase.from("restaurant_settings").delete().eq("slug", slug);
     }
-    if (businessesInserted && businessId) {
+    if (businessesInserted && businessId != null) {
       await supabase.from("businesses").delete().eq("id", businessId);
+    } else if (businessesInserted && slug) {
+      await supabase.from("businesses").delete().eq("slug", slug);
     }
     if (userId) {
       await supabase.auth.admin.deleteUser(userId);
@@ -137,9 +152,14 @@ export async function POST(request: Request) {
     (body.degerlendirmeUrl || body.degerlendirme_url || "").trim() || null;
   // Same stock URL for manual + integrated — save as-is
   const video_url = body.video_url?.trim() || null;
+  const defaults = defaultLicenseRange();
+  const licenseStart = body.license_start?.trim() || defaults.start;
+  const licenseEnd = body.license_end?.trim() || defaults.end;
+  const licensePatch = licenseFieldsForDb(engine, licenseStart, licenseEnd);
 
   let userId: string | null = null;
-  let businessId: string | null = null;
+  /** Manual: UUID string · Integrated: auto-increment bigint */
+  let businessId: string | number | null = null;
   let businessesInserted = false;
   let settingsInserted = false;
   let adminLinked = false;
@@ -170,26 +190,82 @@ export async function POST(request: Request) {
 
       userId = authData.user?.id || null;
       businessId = userId || randomUUID();
-      if (!userId) userId = businessId;
+      if (!userId) userId = String(businessId);
     } else {
-      // Integrated: no email/password — generate business UUID only
-      businessId = randomUUID();
+      // Integrated: no auth, no UUID — DB will assign bigint id
       userId = null;
+      businessId = null;
     }
 
     // ─── STEP 2: businesses (FK parent) ──────────────────────────
-    const businessPayload = {
-      id: businessId,
-      name,
-      slug,
-    };
-
     let businessRow: Record<string, unknown> | null = null;
 
-    {
+    if (engine === "integrated") {
+      // NEVER send UUID — let PostgreSQL auto-increment bigint id
       const { data, error } = await supabase
         .from("businesses")
-        .insert(businessPayload)
+        .insert({ name, slug })
+        .select("*")
+        .maybeSingle();
+
+      if (error || !data) {
+        await rollback(supabase, {
+          userId,
+          businessId,
+          settingsInserted,
+          businessesInserted,
+          adminLinked,
+          slug,
+        });
+        return stepError(
+          "businesses.insert",
+          error?.message ||
+            "Entegrasyonlu businesses kaydı oluşturulamadı (bigint id).",
+          { engine }
+        );
+      }
+
+      businessRow = data as Record<string, unknown>;
+      const numericId = businessRow.id ?? businessRow.business_id;
+      if (numericId === null || numericId === undefined) {
+        await rollback(supabase, {
+          userId,
+          businessId: null,
+          settingsInserted,
+          businessesInserted: true,
+          adminLinked,
+          slug,
+        });
+        return stepError(
+          "businesses.insert",
+          "businesses insert döndü ama sayısal id yok.",
+          { row: businessRow }
+        );
+      }
+      businessId = Number(numericId);
+      if (!Number.isFinite(businessId)) {
+        await rollback(supabase, {
+          userId,
+          businessId: null,
+          settingsInserted,
+          businessesInserted: true,
+          adminLinked,
+          slug,
+        });
+        return stepError(
+          "businesses.insert",
+          `Geçersiz bigint id: ${String(numericId)}`
+        );
+      }
+    } else {
+      // Manual: UUID as businesses.id
+      const { data, error } = await supabase
+        .from("businesses")
+        .insert({
+          id: businessId,
+          name,
+          slug,
+        })
         .select("*")
         .maybeSingle();
 
@@ -244,6 +320,7 @@ export async function POST(request: Request) {
             instagram_url,
             yoltarifi_url,
             [DB_DEGERLENDIRME_URL]: degerlendirme_url,
+            ...licensePatch,
           }
         : {
             business_id: businessId,
@@ -264,6 +341,7 @@ export async function POST(request: Request) {
                 body.maps_url ||
                 ""
               ).trim() || null,
+            ...licensePatch,
           };
 
     let settingsRow: Record<string, unknown> | null = null;

@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { RestaurantRow } from "@/components/dashboard/restaurant-row";
 import { BusinessFormDialog } from "@/components/dashboard/business-form-dialog";
+import { getLicenseCountdown } from "@/lib/license";
 
 type EngineBucket = {
   restaurants: RestaurantSettings[];
@@ -213,6 +214,16 @@ export function DashboardStats({
   const all = [...manual.restaurants, ...integrated.restaurants];
   const live = all.filter((r) => r.is_active).length;
   const locked = all.length - live;
+  const expired = all.filter(
+    (r) => getLicenseCountdown(r.license_end_date).expired
+  );
+  const expiredNames = expired.map((r) => r.name);
+  const expiredHint =
+    expiredNames.length === 0
+      ? "Dolmuş lisans yok"
+      : expiredNames.length <= 3
+        ? expiredNames.join(", ")
+        : `${expiredNames.slice(0, 3).join(", ")} +${expiredNames.length - 3}`;
 
   const stats = [
     {
@@ -234,10 +245,10 @@ export function DashboardStats({
       accent: "text-destructive",
     },
     {
-      label: "Motorlar",
-      value: 2,
-      hint: "MANUAL + INTEGRATED",
-      accent: "text-primary",
+      label: "Lisansı Dolmuş",
+      value: expired.length,
+      hint: expiredHint,
+      accent: "text-destructive",
     },
   ];
 
@@ -254,7 +265,9 @@ export function DashboardStats({
             >
               {stat.value}
             </p>
-            <p className="text-xs text-muted-foreground">{stat.hint}</p>
+            <p className="line-clamp-2 text-xs text-muted-foreground">
+              {stat.hint}
+            </p>
           </CardContent>
         </Card>
       ))}

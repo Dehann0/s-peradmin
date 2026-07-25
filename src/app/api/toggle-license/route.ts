@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { coerceBusinessId } from "@/lib/business-id";
 import { getSupabase } from "@/lib/supabase";
 import type { DbType, ToggleLicensePayload } from "@/types/business";
 
@@ -10,8 +11,8 @@ function isDbType(value: unknown): value is DbType {
 }
 
 /**
- * Kill-switch: update is_active by business_id (UUID) on the correct engine DB.
- * Fallback: slug. Never DROP/ALTER.
+ * Kill-switch: update is_active by business_id on the correct engine DB.
+ * Manual: UUID · Integrated: bigint. Fallback: slug.
  */
 export async function POST(request: Request) {
   let body: ToggleLicensePayload & Record<string, unknown>;
@@ -26,7 +27,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const businessId = String(body.business_id ?? "").trim();
   const slug = String(body.slug ?? "").trim();
   const isActive = Boolean(body.is_active);
   const targetDbRaw = body.target_db ?? body.db_type;
@@ -42,8 +42,9 @@ export async function POST(request: Request) {
   }
 
   const target_db = targetDbRaw;
+  const businessId = coerceBusinessId(target_db, body.business_id);
 
-  if (!businessId && !slug) {
+  if (businessId == null && !slug) {
     return NextResponse.json(
       {
         success: false,
@@ -56,8 +57,8 @@ export async function POST(request: Request) {
   try {
     const client = getSupabase(target_db);
 
-    // 1) Primary: business_id (UUID PK)
-    if (businessId) {
+    // 1) Primary: business_id (UUID for manual, bigint for integrated)
+    if (businessId != null) {
       const byId = await client
         .from("restaurant_settings")
         .update({ is_active: isActive })

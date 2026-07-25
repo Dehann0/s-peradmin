@@ -3,7 +3,8 @@ import type { EngineType } from "@/lib/engines";
 export type DbType = EngineType;
 
 export type RestaurantSettings = {
-  business_id: string;
+  /** Manual: UUID string · Integrated: bigint number (as string/number) */
+  business_id: string | number;
   name: string;
   slug: string;
   is_active: boolean;
@@ -21,7 +22,17 @@ export type RestaurantSettings = {
   yoltarifi_url?: string | null;
   /** DB column is değerlendirme_url (Turkish ğ) */
   degerlendirme_url?: string | null;
+  /** Integrated start (timestamptz) · also general created marker */
   created_at?: string | null;
+  /** Manual start (timestamptz) */
+  updated_at?: string | null;
+  /**
+   * Integrated: timestamptz · Manual: date
+   * Display countdown uses this field for both engines.
+   */
+  license_end_date?: string | null;
+  /** Normalized start used by UI forms */
+  license_start?: string | null;
 };
 
 /** Form ↔ API transport (ASCII-safe camelCase). */
@@ -47,6 +58,10 @@ export type CreateBusinessPayload = {
   yoltarifi_url?: string;
   degerlendirmeUrl?: string;
   degerlendirme_url?: string;
+  /** YYYY-MM-DD — maps to created_at (integrated) / updated_at (manual) */
+  license_start?: string;
+  /** YYYY-MM-DD — maps to license_end_date */
+  license_end?: string;
 };
 
 export type CreateBusinessResult = {
@@ -56,7 +71,7 @@ export type CreateBusinessResult = {
 };
 
 export type ToggleLicensePayload = {
-  business_id: string;
+  business_id: string | number;
   slug?: string;
   is_active: boolean;
   target_db: DbType;

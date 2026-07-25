@@ -5,6 +5,7 @@ import {
   getSupabase,
   type EngineType,
 } from "@/lib/supabase";
+import { licenseStartFromRow } from "@/lib/license";
 import {
   DB_DEGERLENDIRME_URL,
   type RestaurantSettings,
@@ -61,6 +62,12 @@ function normalizeRestaurant(
     yoltarifi_url: (row.yoltarifi_url as string | null) ?? null,
     degerlendirme_url: degerlendirme,
     created_at: (row.created_at as string | null) ?? null,
+    updated_at: (row.updated_at as string | null) ?? null,
+    license_end_date: (row.license_end_date as string | null) ?? null,
+    license_start: licenseStartFromRow(dbType, {
+      created_at: (row.created_at as string | null) ?? null,
+      updated_at: (row.updated_at as string | null) ?? null,
+    }),
   };
 }
 

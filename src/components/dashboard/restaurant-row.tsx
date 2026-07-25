@@ -2,9 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { QrCode, ExternalLink, Pencil, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  QrCode,
+  ExternalLink,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import type { RestaurantSettings } from "@/types/business";
 import { getMenuUrl, type EngineType } from "@/lib/engines";
+import { getLicenseCountdown } from "@/lib/license";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +50,7 @@ export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
   const targetDb = restaurant.target_db ?? restaurant.db_type ?? engine;
   const menuUrl = getMenuUrl(targetDb, restaurant.slug);
   const videoLabel = shortVideoLabel(restaurant.video_url);
+  const license = getLicenseCountdown(restaurant.license_end_date);
 
   function refresh() {
     router.refresh();
@@ -62,11 +70,26 @@ export function RestaurantRow({ restaurant, engine }: RestaurantRowProps) {
               <span className="font-medium text-foreground">
                 {restaurant.name}
               </span>
+              {engine === "integrated" && (
+                <Badge variant="muted" className="font-mono tabular-nums">
+                  ID {restaurant.business_id}
+                </Badge>
+              )}
               {!restaurant.is_active && (
                 <Badge variant="destructive">Pasif</Badge>
               )}
               {videoLabel && <Badge variant="muted">{videoLabel}</Badge>}
             </div>
+            {license.expired ? (
+              <div className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/15 px-2 py-1 text-xs font-semibold text-destructive">
+                <AlertTriangle className="size-3.5 shrink-0" />
+                İşletmenin lisansı bitti
+              </div>
+            ) : license.hasEndDate ? (
+              <p className="mt-1 text-xs text-amber-400/90">
+                {license.label}
+              </p>
+            ) : null}
             <a
               href={menuUrl}
               target="_blank"
