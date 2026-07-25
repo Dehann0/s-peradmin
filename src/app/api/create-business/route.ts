@@ -178,6 +178,9 @@ export async function POST(request: Request) {
             restaurant_name: name,
             slug,
             engine,
+            // Recoverable panel login (shown in edit dialog)
+            panel_email: email,
+            panel_password: password,
           },
         });
 

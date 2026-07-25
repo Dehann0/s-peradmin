@@ -34,6 +34,9 @@ type UpdateBody = {
   degerlendirme_url?: string | null;
   license_start?: string | null;
   license_end?: string | null;
+  /** Manual panel login — updates auth.users */
+  email?: string | null;
+  password?: string | null;
 };
 
 function isDbType(value: unknown): value is DbType {
@@ -338,6 +341,84 @@ async function handleUpdate(request: Request) {
       );
     }
 
+    // Manual: sync panel email/password to auth.users + recoverable metadata
+    let authUpdated = false;
+    if (dbType === "manual" && businessId != null) {
+      const email =
+        body.email !== undefined ? String(body.email ?? "").trim() : "";
+      const password =
+        body.password !== undefined ? String(body.password ?? "") : "";
+
+      if (email || password) {
+        let userId = String(businessId);
+        const { data: link } = await supabase
+          .from("admin_businesses")
+          .select("user_id")
+          .eq("business_id", businessId)
+          .maybeSingle();
+        if (link?.user_id) userId = String(link.user_id);
+
+        const authPatch: {
+          email?: string;
+          password?: string;
+          user_metadata?: Record<string, string>;
+        } = {};
+
+        if (email) {
+          authPatch.email = email.toLowerCase();
+          authPatch.user_metadata = {
+            ...(authPatch.user_metadata ?? {}),
+            panel_email: email.toLowerCase(),
+          };
+        }
+        if (password) {
+          if (password.length < 6) {
+            return NextResponse.json(
+              {
+                success: false,
+                step: "auth.updateUser",
+                error: "Şifre en az 6 karakter olmalı.",
+              },
+              { status: 400 }
+            );
+          }
+          authPatch.password = password;
+          authPatch.user_metadata = {
+            ...(authPatch.user_metadata ?? {}),
+            panel_password: password,
+          };
+        }
+
+        // Merge existing metadata so we don't wipe restaurant_name/slug
+        const { data: existing } =
+          await supabase.auth.admin.getUserById(userId);
+        const prevMeta =
+          (existing?.user?.user_metadata as Record<string, unknown>) ?? {};
+        authPatch.user_metadata = {
+          ...Object.fromEntries(
+            Object.entries(prevMeta).map(([k, v]) => [k, String(v ?? "")])
+          ),
+          ...(authPatch.user_metadata ?? {}),
+        };
+
+        const { error: authError } = await supabase.auth.admin.updateUserById(
+          userId,
+          authPatch
+        );
+        if (authError) {
+          return NextResponse.json(
+            {
+              success: false,
+              step: "auth.updateUser",
+              error: authError.message,
+            },
+            { status: 400 }
+          );
+        }
+        authUpdated = true;
+      }
+    }
+
     revalidatePath("/");
 
     return NextResponse.json({
@@ -346,6 +427,7 @@ async function handleUpdate(request: Request) {
       business_id: businessId,
       settings_updated: settingsUpdated,
       businesses_updated: businessesUpdated,
+      auth_updated: authUpdated,
       restaurant: settingsRow,
     });
   } catch (err) {

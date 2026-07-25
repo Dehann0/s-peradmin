@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -48,6 +48,8 @@ type FormState = {
   degerlendirmeUrl: string;
   license_start: string;
   license_end: string;
+  email: string;
+  password: string;
 };
 
 export function EditBusinessDialog({
@@ -72,9 +74,14 @@ export function EditBusinessDialog({
       degerlendirmeUrl: "",
       license_start: range.start,
       license_end: range.end,
+      email: "",
+      password: "",
     };
   });
   const [isPending, setIsPending] = useState(false);
+  const [credsLoading, setCredsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [credsNote, setCredsNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !restaurant) return;
@@ -96,7 +103,58 @@ export function EditBusinessDialog({
         toDateInputValue(restaurant.license_start) || range.start,
       license_end:
         toDateInputValue(restaurant.license_end_date) || range.end,
+      email: "",
+      password: "",
     });
+    setShowPassword(false);
+    setCredsNote(null);
+
+    const dbType = restaurant.target_db ?? restaurant.db_type;
+    if (dbType !== "manual") return;
+
+    let cancelled = false;
+    setCredsLoading(true);
+    (async () => {
+      try {
+        const res = await fetch("/api/admin-credentials", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ business_id: restaurant.business_id }),
+        });
+        const json = (await res.json()) as {
+          success: boolean;
+          error?: string;
+          data?: {
+            email: string;
+            password: string;
+            has_stored_password: boolean;
+          };
+        };
+        if (cancelled) return;
+        if (!res.ok || !json.success || !json.data) {
+          setCredsNote(json.error || "Giriş bilgileri yüklenemedi.");
+          return;
+        }
+        setForm((prev) => ({
+          ...prev,
+          email: json.data!.email || "",
+          password: json.data!.password || "",
+        }));
+        if (!json.data.has_stored_password) {
+          setCredsNote(
+            "Eski kayıtlarda şifre saklanmamış. Yeni şifre yazıp kaydedin — bundan sonra burada görünür."
+          );
+        }
+      } catch {
+        if (!cancelled) setCredsNote("Giriş bilgileri yüklenemedi.");
+      } finally {
+        if (!cancelled) setCredsLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [open, restaurant]);
 
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -132,6 +190,8 @@ export function EditBusinessDialog({
                 phone: form.phone || null,
                 wifi_password: form.wifi_password || null,
                 googleMapsUrl: form.googleMapsUrl || null,
+                email: form.email || null,
+                password: form.password || null,
               }
             : {
                 logoUrl: form.logoUrl || null,
@@ -193,6 +253,65 @@ export function EditBusinessDialog({
               required
             />
           </div>
+
+          {isManual && (
+            <div className="grid gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium">Admin Panel Girişi</p>
+                {credsLoading && (
+                  <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Unutulan e-posta / şifreyi buradan takip edebilirsiniz.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_email">E-Posta</Label>
+                  <Input
+                    id="edit_email"
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => updateField("email", e.target.value)}
+                    autoComplete="off"
+                    disabled={credsLoading}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_password">Şifre</Label>
+                  <div className="relative">
+                    <Input
+                      id="edit_password"
+                      type={showPassword ? "text" : "password"}
+                      value={form.password}
+                      onChange={(e) => updateField("password", e.target.value)}
+                      autoComplete="off"
+                      disabled={credsLoading}
+                      className="pr-10"
+                      placeholder={
+                        credsNote ? "Yeni şifre girin…" : undefined
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                      aria-label={showPassword ? "Şifreyi gizle" : "Şifreyi göster"}
+                    >
+                      {showPassword ? (
+                        <EyeOff className="size-4" />
+                      ) : (
+                        <Eye className="size-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {credsNote && (
+                <p className="text-xs text-amber-400/90">{credsNote}</p>
+              )}
+            </div>
+          )}
 
           <div className="grid gap-2">
             <Label htmlFor="edit_video_url">Stok Video</Label>
