@@ -29,8 +29,8 @@ export type CreateBusinessPayload = {
   engine: EngineType;
   name: string;
   slug: string;
-  email: string;
-  password: string;
+  email?: string;
+  password?: string;
   video_url?: string;
   primary_color?: string;
   secondary_color?: string;

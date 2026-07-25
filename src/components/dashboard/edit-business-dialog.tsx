@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { LogoUploadField } from "@/components/dashboard/logo-upload-field";
 import {
   STOCK_VIDEOS,
   matchStockVideoUrl,
@@ -293,15 +294,12 @@ export function EditBusinessDialog({
               </>
             ) : (
               <>
-                <div className="grid gap-2">
-                  <Label htmlFor="edit_logoUrl">Logo URL</Label>
-                  <Input
-                    id="edit_logoUrl"
-                    value={form.logoUrl}
-                    onChange={(e) => updateField("logoUrl", e.target.value)}
-                    placeholder="https://... veya data:image/png;base64,..."
-                  />
-                </div>
+                <LogoUploadField
+                  slug={restaurant.slug}
+                  value={form.logoUrl}
+                  onChange={(url) => updateField("logoUrl", url)}
+                  disabled={isPending}
+                />
                 <div className="grid gap-2">
                   <Label htmlFor="edit_yolTarifiUrl">Yol Tarifi URL</Label>
                   <Input

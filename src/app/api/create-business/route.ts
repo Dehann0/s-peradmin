@@ -29,11 +29,14 @@ function validate(body: Body): string | null {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug.trim())) {
     return "Slug yalnızca küçük harf, rakam ve tire içerebilir.";
   }
-  if (!body.email?.trim() || !body.email.includes("@")) {
-    return "Geçerli bir e-posta girin.";
-  }
-  if (!body.password || body.password.length < 6) {
-    return "Şifre en az 6 karakter olmalı.";
+  // Auth credentials only required for Manual SaaS
+  if (body.engine === "manual") {
+    if (!body.email?.trim() || !body.email.includes("@")) {
+      return "Geçerli bir e-posta girin.";
+    }
+    if (!body.password || body.password.length < 6) {
+      return "Şifre en az 6 karakter olmalı.";
+    }
   }
   if (body.video_url && !STOCK_VIDEO_URLS.includes(body.video_url)) {
     return "Geçersiz stok video seçimi.";
@@ -121,8 +124,8 @@ export async function POST(request: Request) {
   const engine = body.engine;
   const name = body.name.trim();
   const slug = body.slug.trim().toLowerCase();
-  const email = body.email.trim().toLowerCase();
-  const password = body.password;
+  const email = body.email?.trim().toLowerCase() || "";
+  const password = body.password || "";
   const primary_color = (body.primary_color || DEFAULT_PRIMARY).trim();
   const secondary_color = (body.secondary_color || DEFAULT_SECONDARY).trim();
   const instagram_url =
@@ -144,31 +147,34 @@ export async function POST(request: Request) {
   try {
     const supabase = getSupabase(engine);
 
-    // ─── STEP 1: Auth user ───────────────────────────────────────
-    const { data: authData, error: authError } =
-      await supabase.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: {
-          restaurant_name: name,
-          slug,
-          engine,
-        },
-      });
+    // ─── STEP 1: Auth user (Manual only) ─────────────────────────
+    if (engine === "manual") {
+      const { data: authData, error: authError } =
+        await supabase.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: {
+            restaurant_name: name,
+            slug,
+            engine,
+          },
+        });
 
-    if (authError) {
-      return stepError(
-        "auth.createUser",
-        authError.message || "Kullanıcı oluşturulamadı."
-      );
-    }
+      if (authError) {
+        return stepError(
+          "auth.createUser",
+          authError.message || "Kullanıcı oluşturulamadı."
+        );
+      }
 
-    userId = authData.user?.id || null;
-    businessId = userId || randomUUID();
-
-    if (!userId) {
-      userId = businessId;
+      userId = authData.user?.id || null;
+      businessId = userId || randomUUID();
+      if (!userId) userId = businessId;
+    } else {
+      // Integrated: no email/password — generate business UUID only
+      businessId = randomUUID();
+      userId = null;
     }
 
     // ─── STEP 2: businesses (FK parent) ──────────────────────────
@@ -366,8 +372,8 @@ export async function POST(request: Request) {
 
     settingsInserted = true;
 
-    // ─── STEP 4: admin_businesses ────────────────────────────────
-    {
+    // ─── STEP 4: admin_businesses (Manual auth link only) ────────
+    if (engine === "manual" && userId && businessId) {
       const { error } = await supabase.from("admin_businesses").insert({
         user_id: userId,
         business_id: businessId,
@@ -386,9 +392,8 @@ export async function POST(request: Request) {
           businessId,
         });
       }
+      adminLinked = true;
     }
-
-    adminLinked = true;
 
     return NextResponse.json({
       success: true,

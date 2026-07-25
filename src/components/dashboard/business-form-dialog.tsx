@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { QrCodeDialog } from "@/components/dashboard/qr-code-dialog";
 import { ENGINE_LABELS, type EngineType } from "@/lib/engines";
 import { cn, slugify } from "@/lib/utils";
+import { LogoUploadField } from "@/components/dashboard/logo-upload-field";
 import { STOCK_VIDEOS } from "@/types/business";
 
 type BusinessFormDialogProps = {
@@ -109,8 +110,9 @@ export function BusinessFormDialog({
           engine: form.engine,
           name: form.name,
           slug: form.slug,
-          email: form.email,
-          password: form.password,
+          ...(isManual
+            ? { email: form.email, password: form.password }
+            : {}),
           video_url: form.video_url,
           primary_color: form.primary_color,
           secondary_color: form.secondary_color,
@@ -233,33 +235,35 @@ export function BusinessFormDialog({
               </p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor="email">Müşteri E-Posta</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="owner@ornek.com"
-                  value={form.email}
-                  onChange={(e) => updateField("email", e.target.value)}
-                  required
-                  autoComplete="off"
-                />
+            {isManual && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="email">Müşteri E-Posta</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    placeholder="owner@ornek.com"
+                    value={form.email}
+                    onChange={(e) => updateField("email", e.target.value)}
+                    required
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="password">Şifre</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    placeholder="••••••••"
+                    value={form.password}
+                    onChange={(e) => updateField("password", e.target.value)}
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                  />
+                </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="password">Şifre</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="••••••••"
-                  value={form.password}
-                  onChange={(e) => updateField("password", e.target.value)}
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                />
-              </div>
-            </div>
+            )}
 
             <div className="grid gap-2">
               <Label htmlFor="video_url">Stok Video</Label>
@@ -388,16 +392,12 @@ export function BusinessFormDialog({
                 </>
               ) : (
                 <>
-                  <div className="grid gap-2">
-                    <Label htmlFor="logoUrl">Logo URL</Label>
-                    <Input
-                      id="logoUrl"
-                      type="url"
-                      placeholder="https://... veya data:image/png;base64,..."
-                      value={form.logoUrl}
-                      onChange={(e) => updateField("logoUrl", e.target.value)}
-                    />
-                  </div>
+                  <LogoUploadField
+                    slug={form.slug}
+                    value={form.logoUrl}
+                    onChange={(url) => updateField("logoUrl", url)}
+                    disabled={isPending}
+                  />
                   <div className="grid gap-2">
                     <Label htmlFor="yolTarifiUrl">Yol Tarifi URL</Label>
                     <Input
