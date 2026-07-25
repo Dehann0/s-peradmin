@@ -143,17 +143,31 @@ async function handleDelete(request: Request) {
     }
 
     // c) businesses (FK parent — last among tables)
+    // Integrated: PK is only `id` (bigint) — NEVER filter by business_id
+    // Manual: try `id`, then optional `business_id` column fallback
     {
       let deleted = false;
-      if (businessId) {
+      if (businessId != null) {
         const byId = await supabase
           .from("businesses")
           .delete({ count: "exact" })
           .eq("id", businessId);
 
-        if (!byId.error && (byId.count ?? 0) > 0) {
-          deleted = true;
-        } else {
+        if (byId.error) {
+          return NextResponse.json(
+            {
+              success: false,
+              step: "businesses.delete",
+              error: byId.error.message,
+              steps,
+            },
+            { status: 400 }
+          );
+        }
+
+        deleted = (byId.count ?? 0) > 0;
+
+        if (!deleted && dbType === "manual") {
           const byBiz = await supabase
             .from("businesses")
             .delete({ count: "exact" })
