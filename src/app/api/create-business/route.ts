@@ -112,6 +112,114 @@ async function rollback(
   }
 }
 
+/** Strip PK / identity fields — DB must assign restaurant_settings.id */
+function stripSettingsIdentity(payload: Record<string, unknown>) {
+  delete payload.id;
+  delete payload.ID;
+  delete payload.Id;
+}
+
+/**
+ * Integrated restaurant_settings write:
+ * - never send `id` (auto-increment / identity)
+ * - link only via business_id from businesses.id
+ * - upsert on business_id to avoid duplicate-key collisions
+ */
+async function upsertIntegratedSettings(
+  supabase: SupabaseClient,
+  createdBusinessId: number,
+  payload: Record<string, unknown>
+): Promise<{ data: Record<string, unknown> | null; error: string | null }> {
+  const row: Record<string, unknown> = {
+    ...payload,
+    business_id: createdBusinessId,
+  };
+  stripSettingsIdentity(row);
+
+  // Prefer upsert — updates if business_id already exists
+  let result = await supabase
+    .from("restaurant_settings")
+    .upsert(row, { onConflict: "business_id" })
+    .select("*")
+    .maybeSingle();
+
+  if (!result.error && result.data) {
+    return { data: result.data as Record<string, unknown>, error: null };
+  }
+
+  // Fallback: plain insert without id (some projects lack UNIQUE on business_id for upsert)
+  if (result.error && /on conflict|no unique|exclusion/i.test(result.error.message)) {
+    stripSettingsIdentity(row);
+    result = await supabase
+      .from("restaurant_settings")
+      .insert(row)
+      .select("*")
+      .maybeSingle();
+    if (!result.error && result.data) {
+      return { data: result.data as Record<string, unknown>, error: null };
+    }
+  }
+
+  // pkey / duplicate: update existing row by business_id (never re-insert id)
+  if (
+    result.error &&
+    /duplicate key|pkey|unique/i.test(result.error.message)
+  ) {
+    const { id: _drop, ...updatePatch } = row;
+    void _drop;
+    stripSettingsIdentity(updatePatch);
+
+    const updated = await supabase
+      .from("restaurant_settings")
+      .update(updatePatch)
+      .eq("business_id", createdBusinessId)
+      .select("*")
+      .maybeSingle();
+
+    if (!updated.error && updated.data) {
+      return { data: updated.data as Record<string, unknown>, error: null };
+    }
+
+    // Orphan by slug? Clean and upsert once more (still no id)
+    if (typeof row.slug === "string" && row.slug) {
+      await supabase
+        .from("restaurant_settings")
+        .delete()
+        .eq("slug", row.slug)
+        .neq("business_id", createdBusinessId);
+
+      stripSettingsIdentity(row);
+      const retry = await supabase
+        .from("restaurant_settings")
+        .upsert(row, { onConflict: "business_id" })
+        .select("*")
+        .maybeSingle();
+
+      if (!retry.error && retry.data) {
+        return { data: retry.data as Record<string, unknown>, error: null };
+      }
+
+      return {
+        data: null,
+        error:
+          retry.error?.message ||
+          updated.error?.message ||
+          result.error.message,
+      };
+    }
+
+    return {
+      data: null,
+      error: updated.error?.message || result.error.message,
+    };
+  }
+
+  return {
+    data: null,
+    error: result.error?.message || "restaurant_settings yazılamadı.",
+  };
+}
+
 /**
  * Create flow (FK-safe order):
  * 1) auth.users
@@ -208,7 +316,7 @@ export async function POST(request: Request) {
       const { data, error } = await supabase
         .from("businesses")
         .insert({ name, slug })
-        .select("*")
+        .select("id, name, slug")
         .maybeSingle();
 
       if (error || !data) {
@@ -229,8 +337,8 @@ export async function POST(request: Request) {
       }
 
       businessRow = data as Record<string, unknown>;
-      const numericId = businessRow.id ?? businessRow.business_id;
-      if (numericId === null || numericId === undefined) {
+      const createdBusinessId = Number(businessRow.id);
+      if (!Number.isFinite(createdBusinessId)) {
         await rollback(supabase, {
           userId,
           businessId: null,
@@ -241,25 +349,11 @@ export async function POST(request: Request) {
         });
         return stepError(
           "businesses.insert",
-          "businesses insert döndü ama sayısal id yok.",
+          `businesses insert döndü ama geçerli id yok: ${String(businessRow.id)}`,
           { row: businessRow }
         );
       }
-      businessId = Number(numericId);
-      if (!Number.isFinite(businessId)) {
-        await rollback(supabase, {
-          userId,
-          businessId: null,
-          settingsInserted,
-          businessesInserted: true,
-          adminLinked,
-          slug,
-        });
-        return stepError(
-          "businesses.insert",
-          `Geçersiz bigint id: ${String(numericId)}`
-        );
-      }
+      businessId = createdBusinessId;
     } else {
       // Manual: UUID as businesses.id
       const { data, error } = await supabase
@@ -307,49 +401,75 @@ export async function POST(request: Request) {
     businessesInserted = true;
 
     // ─── STEP 3: restaurant_settings ─────────────────────────────
-    // Integrated: NEVER send maps_url, phone, wifi_password, about, address
-    // Integrated: never send maps_url / phone / wifi / about / address
-    const settingsPayload: Record<string, unknown> =
-      engine === "integrated"
-        ? {
-            business_id: businessId,
-            slug,
-            restaurant_name: name,
-            is_active: true,
-            primary_color,
-            secondary_color,
-            video_url,
-            logo_url,
-            instagram_url,
-            yoltarifi_url,
-            [DB_DEGERLENDIRME_URL]: degerlendirme_url,
-            ...licensePatch,
-          }
-        : {
-            business_id: businessId,
-            slug,
-            name,
-            restaurant_name: name,
-            is_active: true,
-            primary_color,
-            secondary_color,
-            video_url,
-            instagram_url,
-            phone: body.phone?.trim() || null,
-            wifi_password: body.wifi_password?.trim() || null,
-            maps_url:
-              (
-                body.googleMapsUrl ||
-                body.google_maps_url ||
-                body.maps_url ||
-                ""
-              ).trim() || null,
-            ...licensePatch,
-          };
-
     let settingsRow: Record<string, unknown> | null = null;
 
-    {
+    if (engine === "integrated") {
+      // Allowlisted fields only — NEVER id, maps_url, phone, wifi, about, address
+      const createdBusinessId = Number(businessId);
+      const integratedSettings: Record<string, unknown> = {
+        business_id: createdBusinessId,
+        slug,
+        restaurant_name: name,
+        is_active: true,
+        primary_color,
+        secondary_color,
+        video_url,
+        logo_url,
+        instagram_url,
+        yoltarifi_url,
+        [DB_DEGERLENDIRME_URL]: degerlendirme_url,
+        ...licensePatch,
+      };
+      stripSettingsIdentity(integratedSettings);
+
+      const upserted = await upsertIntegratedSettings(
+        supabase,
+        createdBusinessId,
+        integratedSettings
+      );
+
+      if (upserted.error || !upserted.data) {
+        await rollback(supabase, {
+          userId,
+          businessId,
+          settingsInserted,
+          businessesInserted,
+          adminLinked,
+          slug,
+        });
+        return stepError(
+          "restaurant_settings.upsert",
+          upserted.error || "Entegrasyonlu restaurant_settings yazılamadı.",
+          { business_id: createdBusinessId, note: "id alanı gönderilmedi" }
+        );
+      }
+
+      settingsRow = upserted.data;
+    } else {
+      // Manual SaaS
+      const settingsPayload: Record<string, unknown> = {
+        business_id: businessId,
+        slug,
+        name,
+        restaurant_name: name,
+        is_active: true,
+        primary_color,
+        secondary_color,
+        video_url,
+        instagram_url,
+        phone: body.phone?.trim() || null,
+        wifi_password: body.wifi_password?.trim() || null,
+        maps_url:
+          (
+            body.googleMapsUrl ||
+            body.google_maps_url ||
+            body.maps_url ||
+            ""
+          ).trim() || null,
+        ...licensePatch,
+      };
+      stripSettingsIdentity(settingsPayload);
+
       const { data, error } = await supabase
         .from("restaurant_settings")
         .insert(settingsPayload)
@@ -357,14 +477,11 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (error) {
-        if (
-          /maps_url/i.test(error.message) &&
-          engine === "manual" &&
-          settingsPayload.maps_url
-        ) {
+        if (/maps_url/i.test(error.message) && settingsPayload.maps_url) {
           const mapsValue = settingsPayload.maps_url;
           delete settingsPayload.maps_url;
           settingsPayload.google_maps_url = mapsValue;
+          stripSettingsIdentity(settingsPayload);
           const retryMaps = await supabase
             .from("restaurant_settings")
             .insert(settingsPayload)
@@ -390,6 +507,7 @@ export async function POST(request: Request) {
         } else if (/restaurant_name/i.test(error.message)) {
           delete settingsPayload.restaurant_name;
           if (!settingsPayload.name) settingsPayload.name = name;
+          stripSettingsIdentity(settingsPayload);
           const retry = await supabase
             .from("restaurant_settings")
             .insert(settingsPayload)
@@ -413,6 +531,7 @@ export async function POST(request: Request) {
           settingsRow = (retry.data as Record<string, unknown>) ?? null;
         } else if (/column .*name/i.test(error.message)) {
           delete settingsPayload.name;
+          stripSettingsIdentity(settingsPayload);
           const retry = await supabase
             .from("restaurant_settings")
             .insert(settingsPayload)
