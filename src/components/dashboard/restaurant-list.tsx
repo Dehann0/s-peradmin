@@ -2,9 +2,18 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Plus, Search, Store } from "lucide-react";
+import {
+  AlertCircle,
+  Copy,
+  ExternalLink,
+  KeyRound,
+  Plus,
+  Search,
+  Store,
+} from "lucide-react";
+import { toast } from "sonner";
 import type { RestaurantSettings } from "@/types/business";
-import type { EngineType } from "@/lib/engines";
+import { ADMIN_LOGIN_URL, type EngineType } from "@/lib/engines";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -177,6 +186,60 @@ export function HybridRestaurantList({
             </div>
 
             <TabsContent value="manual">
+              <div className="mx-5 mb-4 flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/15 text-primary">
+                    <KeyRound className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                      Admin Giriş Ekranı URL
+                    </p>
+                    <a
+                      href={ADMIN_LOGIN_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-0.5 inline-flex items-center gap-1.5 break-all text-sm font-medium text-primary hover:underline"
+                    >
+                      {ADMIN_LOGIN_URL}
+                      <ExternalLink className="size-3.5 shrink-0" />
+                    </a>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Adminli dükkan sahiplerinin panel girişi
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(ADMIN_LOGIN_URL);
+                        toast.success("Admin giriş URL kopyalandı.");
+                      } catch {
+                        toast.error("Kopyalanamadı.");
+                      }
+                    }}
+                  >
+                    <Copy className="size-3.5" />
+                    Kopyala
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={() =>
+                      window.open(ADMIN_LOGIN_URL, "_blank", "noopener,noreferrer")
+                    }
+                  >
+                    <ExternalLink className="size-3.5" />
+                    Aç
+                  </Button>
+                </div>
+              </div>
               <EngineTable
                 engine="manual"
                 restaurants={manual.restaurants}
