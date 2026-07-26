@@ -1,6 +1,7 @@
 import { Shield } from "lucide-react";
 import { getEngineStatus } from "@/lib/supabase";
 import { Badge } from "@/components/ui/badge";
+import { LogoutButton } from "@/components/dashboard/logout-button";
 
 export function DashboardHeader() {
   const manual = getEngineStatus("manual");
@@ -40,6 +41,7 @@ export function DashboardHeader() {
             />
             INTEGRATED
           </Badge>
+          <LogoutButton />
         </div>
       </div>
     </header>
