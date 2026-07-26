@@ -6,6 +6,7 @@ import {
   licenseFieldsForDb,
 } from "@/lib/license";
 import { getSupabase } from "@/lib/supabase";
+import { expandStockFilenameIfKnown } from "@/lib/video-url";
 import {
   DB_DEGERLENDIRME_URL,
   STOCK_VIDEO_URLS,
@@ -42,8 +43,18 @@ function validate(body: Body): string | null {
       return "Şifre en az 6 karakter olmalı.";
     }
   }
-  if (body.video_url && !STOCK_VIDEO_URLS.includes(body.video_url)) {
-    return "Geçersiz stok video seçimi.";
+  if (body.video_url) {
+    const pinned = expandStockFilenameIfKnown(
+      body.video_url,
+      STOCK_VIDEO_URLS
+    );
+    if (
+      pinned &&
+      !STOCK_VIDEO_URLS.includes(pinned) &&
+      !/^https?:\/\//i.test(pinned)
+    ) {
+      return "Geçersiz stok video seçimi.";
+    }
   }
   return null;
 }
@@ -258,8 +269,9 @@ export async function POST(request: Request) {
     (body.yolTarifiUrl || body.yoltarifi_url || "").trim() || null;
   const degerlendirme_url =
     (body.degerlendirmeUrl || body.degerlendirme_url || "").trim() || null;
-  // Same stock URL for manual + integrated — save as-is
-  const video_url = body.video_url?.trim() || null;
+  // Pin exact stock/full URL — never silent swap to another video
+  const video_url =
+    expandStockFilenameIfKnown(body.video_url, STOCK_VIDEO_URLS) || null;
   const defaults = defaultLicenseRange();
   const licenseStart = body.license_start?.trim() || defaults.start;
   const licenseEnd = body.license_end?.trim() || defaults.end;

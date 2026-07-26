@@ -1,8 +1,14 @@
-import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import {
+  apiError,
+  apiSuccess,
+  isDbType,
+  turkishError,
+} from "@/lib/api-response";
 import { coerceBusinessId } from "@/lib/business-id";
 import { licenseFieldsForDb } from "@/lib/license";
 import { getSupabase } from "@/lib/supabase";
+import { expandStockFilenameIfKnown } from "@/lib/video-url";
 import {
   DB_DEGERLENDIRME_URL,
   STOCK_VIDEO_URLS,
@@ -32,16 +38,14 @@ type UpdateBody = {
   yoltarifi_url?: string | null;
   degerlendirmeUrl?: string | null;
   degerlendirme_url?: string | null;
+  about?: string | null;
+  address?: string | null;
   license_start?: string | null;
   license_end?: string | null;
   /** Manual panel login — updates auth.users */
   email?: string | null;
   password?: string | null;
 };
-
-function isDbType(value: unknown): value is DbType {
-  return value === "manual" || value === "integrated";
-}
 
 export async function POST(request: Request) {
   return handleUpdate(request);
@@ -57,44 +61,36 @@ async function handleUpdate(request: Request) {
   try {
     body = (await request.json()) as UpdateBody;
   } catch {
-    return NextResponse.json(
-      { success: false, error: "Geçersiz JSON gövdesi." },
-      { status: 400 }
-    );
+    return apiError("Geçersiz JSON gövdesi.", { step: "parse" });
   }
 
+  try {
   const rawBusinessId = String(body.business_id ?? "").trim();
   const slug = String(body.slug ?? "").trim();
   const dbType = body.db_type;
 
   if (!isDbType(dbType)) {
-    return NextResponse.json(
-      { success: false, error: "db_type 'manual' veya 'integrated' olmalı." },
-      { status: 400 }
-    );
+    return apiError("db_type 'manual' veya 'integrated' olmalı.", {
+      step: "validate",
+    });
   }
 
   if (!rawBusinessId && !slug) {
-    return NextResponse.json(
-      { success: false, error: "business_id veya slug zorunlu." },
-      { status: 400 }
-    );
+    return apiError("business_id veya slug zorunlu.", { step: "validate" });
   }
 
   // Integrated schema uses bigint ids — never pass UUID strings
   const businessId = coerceBusinessId(dbType, rawBusinessId);
 
-  if (
-    body.video_url &&
-    !STOCK_VIDEO_URLS.includes(body.video_url)
-  ) {
-    return NextResponse.json(
-      { success: false, error: "Geçersiz stok video URL." },
-      { status: 400 }
+  // Pin video_url: expand known filenames; never invent a different stock video
+  if (body.video_url !== undefined && body.video_url) {
+    const pinned = expandStockFilenameIfKnown(
+      body.video_url,
+      STOCK_VIDEO_URLS
     );
+    body.video_url = pinned;
   }
 
-  try {
     const supabase = getSupabase(dbType);
 
     const settingsPatch: Record<string, unknown> = {};
@@ -125,7 +121,8 @@ async function handleUpdate(request: Request) {
       settingsPatch.instagram_url = instagramIncoming?.trim() || null;
     }
     if (body.video_url !== undefined) {
-      settingsPatch.video_url = body.video_url || null;
+      // Exact URL from client/DB — no silent stock swap
+      settingsPatch.video_url = body.video_url?.trim() || null;
     }
 
     if (dbType === "integrated") {
@@ -160,6 +157,14 @@ async function handleUpdate(request: Request) {
         // Exact DB column with Turkish ğ
         settingsPatch[DB_DEGERLENDIRME_URL] = degerIncoming?.trim() || null;
       }
+
+      // Hard strip forbidden columns if somehow present
+      delete settingsPatch.maps_url;
+      delete settingsPatch.google_maps_url;
+      delete settingsPatch.phone;
+      delete settingsPatch.wifi_password;
+      delete settingsPatch.about;
+      delete settingsPatch.address;
     } else {
       // Manual SaaS fields
       if (body.phone !== undefined) {
@@ -167,6 +172,12 @@ async function handleUpdate(request: Request) {
       }
       if (body.wifi_password !== undefined) {
         settingsPatch.wifi_password = body.wifi_password?.trim() || null;
+      }
+      if (body.about !== undefined) {
+        settingsPatch.about = body.about?.trim() || null;
+      }
+      if (body.address !== undefined) {
+        settingsPatch.address = body.address?.trim() || null;
       }
 
       const mapsIncoming =
@@ -224,13 +235,9 @@ async function handleUpdate(request: Request) {
               .eq("business_id", businessId)
               .select("*");
             if (retryMaps.error) {
-              return NextResponse.json(
-                {
-                  success: false,
-                  step: "restaurant_settings.update",
-                  error: retryMaps.error.message,
-                },
-                { status: 400 }
+              return apiError(
+                `Ayarlar güncellenemedi: ${retryMaps.error.message}`,
+                { step: "restaurant_settings.update" }
               );
             }
             settingsRow =
@@ -245,26 +252,17 @@ async function handleUpdate(request: Request) {
               .eq("business_id", businessId)
               .select("*");
             if (retry.error) {
-              return NextResponse.json(
-                {
-                  success: false,
-                  step: "restaurant_settings.update",
-                  error: retry.error.message,
-                },
-                { status: 400 }
+              return apiError(
+                `Ayarlar güncellenemedi: ${retry.error.message}`,
+                { step: "restaurant_settings.update" }
               );
             }
             settingsRow = (retry.data?.[0] as Record<string, unknown>) ?? null;
             settingsUpdated = (retry.data?.length ?? 0) > 0;
           } else {
-            return NextResponse.json(
-              {
-                success: false,
-                step: "restaurant_settings.update",
-                error: error.message,
-              },
-              { status: 400 }
-            );
+            return apiError(`Ayarlar güncellenemedi: ${error.message}`, {
+              step: "restaurant_settings.update",
+            });
           }
         } else {
           settingsRow = (data?.[0] as Record<string, unknown>) ?? null;
@@ -280,22 +278,43 @@ async function handleUpdate(request: Request) {
           .select("*");
 
         if (error) {
-          return NextResponse.json(
-            {
-              success: false,
-              step: "restaurant_settings.update.slug",
-              error: error.message,
-            },
-            { status: 400 }
-          );
+          return apiError(`Ayarlar (slug) güncellenemedi: ${error.message}`, {
+            step: "restaurant_settings.update.slug",
+          });
         }
         settingsRow = (data?.[0] as Record<string, unknown>) ?? null;
         settingsUpdated = (data?.length ?? 0) > 0;
       }
+
+      // Last resort: upsert by business_id (never send settings.id)
+      if (!settingsUpdated && businessId != null) {
+        const upsertRow = {
+          ...settingsPatch,
+          business_id: businessId,
+          ...(slug ? { slug } : {}),
+        };
+        delete (upsertRow as { id?: unknown }).id;
+
+        const upserted = await supabase
+          .from("restaurant_settings")
+          .upsert(upsertRow, { onConflict: "business_id" })
+          .select("*")
+          .maybeSingle();
+
+        if (upserted.error) {
+          return apiError(
+            `Ayarlar upsert başarısız: ${upserted.error.message}`,
+            { step: "restaurant_settings.upsert" }
+          );
+        }
+        settingsRow = (upserted.data as Record<string, unknown>) ?? null;
+        settingsUpdated = Boolean(upserted.data);
+      }
     }
 
     if (Object.keys(businessesPatch).length > 0) {
-      if (businessId) {
+      if (businessId != null) {
+        // Both engines: businesses PK is `id` — never bulk / wrong column
         const byId = await supabase
           .from("businesses")
           .update(businessesPatch)
@@ -304,7 +323,7 @@ async function handleUpdate(request: Request) {
 
         if (!byId.error && (byId.data?.length ?? 0) > 0) {
           businessesUpdated = true;
-        } else {
+        } else if (dbType === "manual") {
           const byBusinessId = await supabase
             .from("businesses")
             .update(businessesPatch)
@@ -331,13 +350,9 @@ async function handleUpdate(request: Request) {
     }
 
     if (!settingsUpdated && Object.keys(settingsPatch).length > 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          step: "restaurant_settings.update",
-          error: `[${dbType}] Kayıt bulunamadı. business_id="${businessId || "—"}", slug="${slug || "—"}".`,
-        },
-        { status: 404 }
+      return apiError(
+        `[${dbType}] Kayıt bulunamadı. business_id="${businessId ?? "—"}", slug="${slug || "—"}".`,
+        { step: "restaurant_settings.update", status: 404 }
       );
     }
 
@@ -355,14 +370,9 @@ async function handleUpdate(request: Request) {
 
       if (wantsEmail || wantsPassword) {
         if (wantsPassword && password.length < 6) {
-          return NextResponse.json(
-            {
-              success: false,
-              step: "auth.admin.updateUserById",
-              error: "Şifre en az 6 karakter olmalı.",
-            },
-            { status: 400 }
-          );
+          return apiError("Şifre en az 6 karakter olmalı.", {
+            step: "auth.admin.updateUserById",
+          });
         }
 
         let userId = String(businessId);
@@ -377,15 +387,10 @@ async function handleUpdate(request: Request) {
           await supabase.auth.admin.getUserById(userId);
 
         if (getUserError || !existing?.user) {
-          return NextResponse.json(
-            {
-              success: false,
-              step: "auth.admin.getUserById",
-              error:
-                getUserError?.message ||
-                `Dükkan sahibi auth kullanıcısı bulunamadı (user_id=${userId}).`,
-            },
-            { status: 404 }
+          return apiError(
+            getUserError?.message ||
+              `Dükkan sahibi auth kullanıcısı bulunamadı (user_id=${userId}).`,
+            { step: "auth.admin.getUserById", status: 404 }
           );
         }
 
@@ -429,27 +434,17 @@ async function handleUpdate(request: Request) {
             (typeof authError === "object"
               ? JSON.stringify(authError)
               : String(authError));
-          return NextResponse.json(
-            {
-              success: false,
-              step: "auth.admin.updateUserById",
-              error: detail || "Auth kullanıcı güncellenemedi.",
-              user_id: userId,
-            },
-            { status: 400 }
-          );
+          return apiError(detail || "Auth kullanıcı güncellenemedi.", {
+            step: "auth.admin.updateUserById",
+            extra: { user_id: userId },
+          });
         }
 
         if (!updated?.user) {
-          return NextResponse.json(
-            {
-              success: false,
-              step: "auth.admin.updateUserById",
-              error: "Auth güncellemesi boş döndü.",
-              user_id: userId,
-            },
-            { status: 400 }
-          );
+          return apiError("Auth güncellemesi boş döndü.", {
+            step: "auth.admin.updateUserById",
+            extra: { user_id: userId },
+          });
         }
 
         authUpdated = true;
@@ -458,8 +453,7 @@ async function handleUpdate(request: Request) {
 
     revalidatePath("/");
 
-    return NextResponse.json({
-      success: true,
+    return apiSuccess({
       db_type: dbType,
       business_id: businessId,
       settings_updated: settingsUpdated,
@@ -468,13 +462,9 @@ async function handleUpdate(request: Request) {
       restaurant: settingsRow,
     });
   } catch (err) {
-    return NextResponse.json(
-      {
-        success: false,
-        error:
-          err instanceof Error ? err.message : "İşletme güncellenemedi.",
-      },
-      { status: 500 }
-    );
+    return apiError(turkishError(err, "İşletme güncellenemedi."), {
+      status: 500,
+      step: "unexpected",
+    });
   }
 }

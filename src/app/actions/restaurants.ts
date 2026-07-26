@@ -61,6 +61,8 @@ function normalizeRestaurant(
     logo_url: (row.logo_url as string | null) ?? null,
     yoltarifi_url: (row.yoltarifi_url as string | null) ?? null,
     degerlendirme_url: degerlendirme,
+    about: (row.about as string | null) ?? null,
+    address: (row.address as string | null) ?? null,
     created_at: (row.created_at as string | null) ?? null,
     updated_at: (row.updated_at as string | null) ?? null,
     license_end_date: (row.license_end_date as string | null) ?? null,

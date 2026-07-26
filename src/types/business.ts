@@ -22,6 +22,8 @@ export type RestaurantSettings = {
   yoltarifi_url?: string | null;
   /** DB column is değerlendirme_url (Turkish ğ) */
   degerlendirme_url?: string | null;
+  about?: string | null;
+  address?: string | null;
   /** Integrated start (timestamptz) · also general created marker */
   created_at?: string | null;
   /** Manual start (timestamptz) */
@@ -154,25 +156,48 @@ export type StockVideoUrl = (typeof STOCK_VIDEOS)[number]["url"];
 
 export const STOCK_VIDEO_URLS: string[] = STOCK_VIDEOS.map((v) => v.url);
 
+/**
+ * Resolve DB video_url for the edit form / save path.
+ * NEVER silently swap to a different stock video (hero/kafe/etc).
+ * - exact full URL → keep
+ * - filename only → map to matching stock full URL if known
+ * - unknown custom URL → keep as-is (no wrong fallback)
+ * - empty → only then use first stock as create default
+ */
 export function matchStockVideoUrl(videoUrl: string | null | undefined): string {
-  if (!videoUrl) return STOCK_VIDEOS[0].url;
-  const exact = STOCK_VIDEOS.find((v) => v.url === videoUrl);
+  const raw = (videoUrl ?? "").trim();
+  if (!raw) return STOCK_VIDEOS[0].url;
+
+  const exact = STOCK_VIDEOS.find((v) => v.url === raw);
   if (exact) return exact.url;
 
   try {
-    const raw = videoUrl.includes("/")
-      ? decodeURIComponent(videoUrl.split("/").pop() || "")
-      : videoUrl;
-    const byName = STOCK_VIDEOS.find((v) => {
-      const file = decodeURIComponent(v.url.split("/").pop() || "");
-      return file === raw;
-    });
-    if (byName) return byName.url;
+    const file = raw.includes("/")
+      ? decodeURIComponent(raw.split("/").pop() || "")
+      : decodeURIComponent(raw);
+
+    if (file) {
+      const byName = STOCK_VIDEOS.find((v) => {
+        const stockFile = decodeURIComponent(v.url.split("/").pop() || "");
+        return (
+          stockFile === file ||
+          stockFile.toLowerCase() === file.toLowerCase()
+        );
+      });
+      if (byName) return byName.url;
+    }
   } catch {
-    // ignore
+    // keep original
   }
 
-  return STOCK_VIDEOS[0].url;
+  // Critical: do NOT fall back to another stock video
+  return raw;
+}
+
+/** True when URL is one of the known stock list (exact). */
+export function isKnownStockVideoUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  return STOCK_VIDEO_URLS.includes(url);
 }
 
 /** Exact DB column name with Turkish ğ */

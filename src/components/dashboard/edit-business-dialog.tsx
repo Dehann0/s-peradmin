@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -22,6 +22,7 @@ import {
 import { LogoUploadField } from "@/components/dashboard/logo-upload-field";
 import {
   STOCK_VIDEOS,
+  isKnownStockVideoUrl,
   matchStockVideoUrl,
   type DbType,
   type RestaurantSettings,
@@ -46,11 +47,67 @@ type FormState = {
   logoUrl: string;
   yolTarifiUrl: string;
   degerlendirmeUrl: string;
+  about: string;
+  address: string;
   license_start: string;
   license_end: string;
   email: string;
   password: string;
 };
+
+function emptyForm(): FormState {
+  const range = defaultLicenseRange();
+  return {
+    name: "",
+    video_url: STOCK_VIDEOS[0].url,
+    primary_color: "#4c7a70",
+    secondary_color: "#4A5D4E",
+    instagram_url: "",
+    phone: "",
+    wifi_password: "",
+    googleMapsUrl: "",
+    logoUrl: "",
+    yolTarifiUrl: "",
+    degerlendirmeUrl: "",
+    about: "",
+    address: "",
+    license_start: range.start,
+    license_end: range.end,
+    email: "",
+    password: "",
+  };
+}
+
+function fromRestaurant(restaurant: RestaurantSettings): FormState {
+  const range = defaultLicenseRange();
+  return {
+    name: restaurant.name ?? "",
+    // Pin to DB value — never invent another stock video
+    video_url: matchStockVideoUrl(restaurant.video_url),
+    primary_color: restaurant.primary_color || "#4c7a70",
+    secondary_color: restaurant.secondary_color || "#4A5D4E",
+    instagram_url: restaurant.instagram_url || "",
+    phone: restaurant.phone || "",
+    wifi_password: restaurant.wifi_password || "",
+    googleMapsUrl:
+      restaurant.maps_url || restaurant.google_maps_url || "",
+    logoUrl: restaurant.logo_url || "",
+    yolTarifiUrl: restaurant.yoltarifi_url || "",
+    degerlendirmeUrl: restaurant.degerlendirme_url || "",
+    about: restaurant.about || "",
+    address: restaurant.address || "",
+    license_start:
+      toDateInputValue(restaurant.license_start) || range.start,
+    license_end:
+      toDateInputValue(restaurant.license_end_date) || range.end,
+    email: "",
+    password: "",
+  };
+}
+
+function norm(v: string | null | undefined): string {
+  return (v ?? "").trim();
+}
 
 export function EditBusinessDialog({
   open,
@@ -58,26 +115,8 @@ export function EditBusinessDialog({
   restaurant,
   onUpdated,
 }: EditBusinessDialogProps) {
-  const [form, setForm] = useState<FormState>(() => {
-    const range = defaultLicenseRange();
-    return {
-      name: "",
-      video_url: STOCK_VIDEOS[0].url,
-      primary_color: "#4c7a70",
-      secondary_color: "#4A5D4E",
-      instagram_url: "",
-      phone: "",
-      wifi_password: "",
-      googleMapsUrl: "",
-      logoUrl: "",
-      yolTarifiUrl: "",
-      degerlendirmeUrl: "",
-      license_start: range.start,
-      license_end: range.end,
-      email: "",
-      password: "",
-    };
-  });
+  const [form, setForm] = useState<FormState>(emptyForm);
+  const initialRef = useRef<FormState | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [credsLoading, setCredsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -85,27 +124,9 @@ export function EditBusinessDialog({
 
   useEffect(() => {
     if (!open || !restaurant) return;
-    const range = defaultLicenseRange();
-    setForm({
-      name: restaurant.name ?? "",
-      video_url: matchStockVideoUrl(restaurant.video_url),
-      primary_color: restaurant.primary_color || "#4c7a70",
-      secondary_color: restaurant.secondary_color || "#4A5D4E",
-      instagram_url: restaurant.instagram_url || "",
-      phone: restaurant.phone || "",
-      wifi_password: restaurant.wifi_password || "",
-      googleMapsUrl:
-        restaurant.maps_url || restaurant.google_maps_url || "",
-      logoUrl: restaurant.logo_url || "",
-      yolTarifiUrl: restaurant.yoltarifi_url || "",
-      degerlendirmeUrl: restaurant.degerlendirme_url || "",
-      license_start:
-        toDateInputValue(restaurant.license_start) || range.start,
-      license_end:
-        toDateInputValue(restaurant.license_end_date) || range.end,
-      email: "",
-      password: "",
-    });
+    const next = fromRestaurant(restaurant);
+    setForm(next);
+    initialRef.current = next;
     setShowPassword(false);
     setCredsNote(null);
 
@@ -135,11 +156,19 @@ export function EditBusinessDialog({
           setCredsNote(json.error || "Giriş bilgileri yüklenemedi.");
           return;
         }
-        setForm((prev) => ({
-          ...prev,
-          email: json.data!.email || "",
-          password: json.data!.password || "",
-        }));
+        setForm((prev) => {
+          const merged = {
+            ...prev,
+            email: json.data!.email || "",
+            password: json.data!.password || "",
+          };
+          initialRef.current = {
+            ...(initialRef.current ?? prev),
+            email: merged.email,
+            password: merged.password,
+          };
+          return merged;
+        });
         if (!json.data.has_stored_password) {
           setCredsNote(
             "Eski kayıtlarda şifre saklanmamış. Yeni şifre yazıp kaydedin — bundan sonra burada görünür."
@@ -169,36 +198,86 @@ export function EditBusinessDialog({
     const dbType: DbType =
       restaurant.target_db ?? restaurant.db_type ?? "manual";
     const isManual = dbType === "manual";
+    const initial = initialRef.current ?? form;
+
+    // Only changed fields — never wipe unrelated columns
+    const patch: Record<string, unknown> = {
+      business_id: restaurant.business_id,
+      slug: restaurant.slug,
+      db_type: dbType,
+    };
+
+    if (norm(form.name) !== norm(initial.name)) patch.name = form.name.trim();
+    if (norm(form.primary_color) !== norm(initial.primary_color)) {
+      patch.primary_color = form.primary_color;
+    }
+    if (norm(form.secondary_color) !== norm(initial.secondary_color)) {
+      patch.secondary_color = form.secondary_color;
+    }
+    if (norm(form.video_url) !== norm(initial.video_url)) {
+      patch.video_url = form.video_url;
+    }
+    if (norm(form.instagram_url) !== norm(initial.instagram_url)) {
+      patch.instagramUrl = form.instagram_url.trim() || null;
+    }
+    if (norm(form.license_start) !== norm(initial.license_start)) {
+      patch.license_start = form.license_start || null;
+    }
+    if (norm(form.license_end) !== norm(initial.license_end)) {
+      patch.license_end = form.license_end || null;
+    }
+
+    if (isManual) {
+      if (norm(form.phone) !== norm(initial.phone)) {
+        patch.phone = form.phone.trim() || null;
+      }
+      if (norm(form.wifi_password) !== norm(initial.wifi_password)) {
+        patch.wifi_password = form.wifi_password.trim() || null;
+      }
+      if (norm(form.googleMapsUrl) !== norm(initial.googleMapsUrl)) {
+        patch.googleMapsUrl = form.googleMapsUrl.trim() || null;
+      }
+      if (norm(form.about) !== norm(initial.about)) {
+        patch.about = form.about.trim() || null;
+      }
+      if (norm(form.address) !== norm(initial.address)) {
+        patch.address = form.address.trim() || null;
+      }
+      if (norm(form.email) !== norm(initial.email) && form.email.trim()) {
+        patch.email = form.email.trim();
+      }
+      if (
+        form.password !== initial.password &&
+        form.password.trim().length >= 6
+      ) {
+        patch.password = form.password;
+      }
+    } else {
+      if (norm(form.logoUrl) !== norm(initial.logoUrl)) {
+        patch.logoUrl = form.logoUrl.trim() || null;
+      }
+      if (norm(form.yolTarifiUrl) !== norm(initial.yolTarifiUrl)) {
+        patch.yolTarifiUrl = form.yolTarifiUrl.trim() || null;
+      }
+      if (norm(form.degerlendirmeUrl) !== norm(initial.degerlendirmeUrl)) {
+        patch.degerlendirmeUrl = form.degerlendirmeUrl.trim() || null;
+      }
+    }
+
+    const changedKeys = Object.keys(patch).filter(
+      (k) => !["business_id", "slug", "db_type"].includes(k)
+    );
+    if (changedKeys.length === 0) {
+      toast.message("Değişiklik yok.");
+      setIsPending(false);
+      return;
+    }
 
     try {
       const res = await fetch("/api/update-business", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          business_id: restaurant.business_id,
-          slug: restaurant.slug,
-          db_type: dbType,
-          name: form.name,
-          primary_color: form.primary_color,
-          secondary_color: form.secondary_color,
-          video_url: form.video_url,
-          instagramUrl: form.instagram_url || null,
-          license_start: form.license_start || null,
-          license_end: form.license_end || null,
-          ...(isManual
-            ? {
-                phone: form.phone || null,
-                wifi_password: form.wifi_password || null,
-                googleMapsUrl: form.googleMapsUrl || null,
-                email: form.email || null,
-                password: form.password || null,
-              }
-            : {
-                logoUrl: form.logoUrl || null,
-                yolTarifiUrl: form.yolTarifiUrl || null,
-                degerlendirmeUrl: form.degerlendirmeUrl || null,
-              }),
-        }),
+        body: JSON.stringify(patch),
       });
 
       const json = (await res.json()) as {
@@ -232,6 +311,10 @@ export function EditBusinessDialog({
 
   const dbType = restaurant.target_db ?? restaurant.db_type;
   const isManual = dbType === "manual";
+  const customVideo =
+    form.video_url && !isKnownStockVideoUrl(form.video_url)
+      ? form.video_url
+      : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -262,9 +345,6 @@ export function EditBusinessDialog({
                   <Loader2 className="size-4 animate-spin text-muted-foreground" />
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">
-                Unutulan e-posta / şifreyi buradan takip edebilirsiniz.
-              </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-2">
                   <Label htmlFor="edit_email">E-Posta</Label>
@@ -288,15 +368,14 @@ export function EditBusinessDialog({
                       autoComplete="off"
                       disabled={credsLoading}
                       className="pr-10"
-                      placeholder={
-                        credsNote ? "Yeni şifre girin…" : undefined
-                      }
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-                      aria-label={showPassword ? "Şifreyi gizle" : "Şifreyi göster"}
+                      aria-label={
+                        showPassword ? "Şifreyi gizle" : "Şifreyi göster"
+                      }
                     >
                       {showPassword ? (
                         <EyeOff className="size-4" />
@@ -323,12 +402,20 @@ export function EditBusinessDialog({
                 "flex h-10 w-full rounded-lg border border-input bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30"
               )}
             >
+              {customVideo && (
+                <option value={customVideo}>
+                  Kayıtlı video (DB): {customVideo.split("/").pop()}
+                </option>
+              )}
               {STOCK_VIDEOS.map((video) => (
                 <option key={video.url} value={video.url}>
                   {video.label}
                 </option>
               ))}
             </select>
+            <p className="text-xs text-muted-foreground">
+              Veritabanındaki video_url korunur; kaydetmeden değiştirilmez.
+            </p>
           </div>
 
           <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
@@ -343,7 +430,6 @@ export function EditBusinessDialog({
                   onChange={(e) =>
                     updateField("license_start", e.target.value)
                   }
-                  required
                 />
               </div>
               <div className="grid gap-2">
@@ -353,15 +439,9 @@ export function EditBusinessDialog({
                   type="date"
                   value={form.license_end}
                   onChange={(e) => updateField("license_end", e.target.value)}
-                  required
                 />
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {isManual
-                ? "Adminli: başlangıç → updated_at · bitiş → license_end_date (date)"
-                : "Entegrasyonlu: başlangıç → created_at · bitiş → license_end_date (timestamptz)"}
-            </p>
           </div>
 
           <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
@@ -459,6 +539,26 @@ export function EditBusinessDialog({
                     onChange={(e) =>
                       updateField("googleMapsUrl", e.target.value)
                     }
+                  />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_about">Hakkında</Label>
+                  <Input
+                    id="edit_about"
+                    value={form.about}
+                    onChange={(e) => updateField("about", e.target.value)}
+                    placeholder="Restoran hakkında…"
+                  />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_address">Adres</Label>
+                  <Input
+                    id="edit_address"
+                    value={form.address}
+                    onChange={(e) => updateField("address", e.target.value)}
+                    placeholder="Adres…"
                   />
                 </div>
               </>

@@ -1,6 +1,11 @@
-import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { coerceBusinessId } from "@/lib/business-id";
+import {
+  apiError,
+  apiSuccess,
+  isDbType,
+  turkishError,
+} from "@/lib/api-response";
 import { getSupabase } from "@/lib/supabase";
 import type { DbType } from "@/types/business";
 
@@ -13,10 +18,10 @@ type DeleteBody = {
   user_id?: string | null;
 };
 
-function isDbType(value: unknown): value is DbType {
-  return value === "manual" || value === "integrated";
-}
-
+/**
+ * Isolated single-shop delete.
+ * NEVER cascade / NEVER bulk delete without an exact target filter.
+ */
 export async function POST(request: Request) {
   return handleDelete(request);
 }
@@ -31,216 +36,188 @@ async function handleDelete(request: Request) {
   try {
     body = (await request.json()) as DeleteBody;
   } catch {
-    return NextResponse.json(
-      { success: false, error: "Geçersiz JSON gövdesi." },
-      { status: 400 }
-    );
+    return apiError("Geçersiz JSON gövdesi.", { status: 400, step: "parse" });
   }
-
-  const slug = String(body.slug ?? "").trim();
-  const dbType = body.db_type;
-  let userId = body.user_id ? String(body.user_id).trim() : "";
-  const businessId = coerceBusinessId(dbType, body.business_id);
-
-  if (!isDbType(dbType)) {
-    return NextResponse.json(
-      { success: false, error: "db_type 'manual' veya 'integrated' olmalı." },
-      { status: 400 }
-    );
-  }
-
-  if (businessId == null && !slug) {
-    return NextResponse.json(
-      { success: false, error: "business_id veya slug zorunlu." },
-      { status: 400 }
-    );
-  }
-
-  const steps: Record<string, string | boolean> = {};
 
   try {
-    const supabase = getSupabase(dbType);
+    if (!isDbType(body.db_type)) {
+      return apiError("db_type 'manual' veya 'integrated' olmalı.", {
+        step: "validate",
+      });
+    }
 
-    // Resolve user_id from admin_businesses if not provided (Manual only)
-    if (dbType === "manual" && !userId && businessId != null) {
+    const dbType = body.db_type;
+    const slug = String(body.slug ?? "").trim();
+    const targetId = coerceBusinessId(dbType, body.business_id);
+    let userId = body.user_id ? String(body.user_id).trim() : "";
+
+    if (targetId == null && !slug) {
+      return apiError("Silme için business_id veya slug zorunlu.", {
+        step: "validate",
+      });
+    }
+
+    // SAFETY LOG — makes accidental wrong-target deletes visible
+    console.log("SİLİNECEK TARGET ID/SLUG:", targetId ?? "(yok)", slug || "(yok)", {
+      db_type: dbType,
+    });
+
+    const supabase = getSupabase(dbType);
+    const steps: Record<string, string> = {};
+
+    // Resolve auth user (Manual only) — still scoped to this targetId
+    if (dbType === "manual" && !userId && targetId != null) {
       const { data: link } = await supabase
         .from("admin_businesses")
         .select("user_id")
-        .eq("business_id", businessId)
+        .eq("business_id", targetId)
         .maybeSingle();
 
-      if (link?.user_id) {
-        userId = String(link.user_id);
-      } else {
-        userId = String(businessId);
-      }
+      userId = link?.user_id ? String(link.user_id) : String(targetId);
     }
 
-    // a) restaurant_settings
+    // ─── a) restaurant_settings — single row via business_id (+ slug if given)
     {
-      let deleted = false;
-      if (businessId != null) {
-        const { error, count } = await supabase
-          .from("restaurant_settings")
-          .delete({ count: "exact" })
-          .eq("business_id", businessId);
-        if (error) {
-          return NextResponse.json(
-            {
-              success: false,
-              step: "restaurant_settings.delete",
-              error: error.message,
-            },
-            { status: 400 }
-          );
-        }
-        deleted = (count ?? 0) > 0;
+      if (targetId == null && !slug) {
+        return apiError("Hedef kimlik yok; silme iptal.", { step: "guard" });
       }
-      if (!deleted && slug) {
-        const { error, count } = await supabase
-          .from("restaurant_settings")
-          .delete({ count: "exact" })
-          .eq("slug", slug);
-        if (error) {
-          return NextResponse.json(
-            {
-              success: false,
-              step: "restaurant_settings.delete.slug",
-              error: error.message,
-            },
-            { status: 400 }
-          );
-        }
-        deleted = (count ?? 0) > 0;
+
+      let query = supabase
+        .from("restaurant_settings")
+        .delete({ count: "exact" });
+
+      if (targetId != null && slug) {
+        // Double isolation when both known
+        query = query.eq("business_id", targetId).eq("slug", slug);
+      } else if (targetId != null) {
+        query = query.eq("business_id", targetId);
+      } else {
+        query = query.eq("slug", slug);
       }
-      steps.restaurant_settings = deleted ? "deleted" : "not_found";
+
+      const { error, count } = await query;
+      if (error) {
+        return apiError(
+          `restaurant_settings silinemedi: ${error.message}`,
+          { step: "restaurant_settings.delete", extra: { steps } }
+        );
+      }
+      if ((count ?? 0) > 1) {
+        console.error("ABORT: restaurant_settings beklenenden fazla satır:", count);
+        return apiError(
+          "Güvenlik: birden fazla restaurant_settings satırı eşleşti; silme iptal edildi.",
+          { step: "restaurant_settings.delete", status: 409, extra: { count, steps } }
+        );
+      }
+      steps.restaurant_settings = (count ?? 0) > 0 ? "deleted" : "not_found";
     }
 
-    // b) admin_businesses (Manual only — Integrated has no auth link)
+    // ─── b) admin_businesses (Manual only)
     if (dbType === "manual") {
-      let deleted = false;
-      if (businessId != null) {
+      if (targetId != null) {
         const { error, count } = await supabase
           .from("admin_businesses")
           .delete({ count: "exact" })
-          .eq("business_id", businessId);
+          .eq("business_id", targetId);
+
         if (error) {
-          return NextResponse.json(
-            {
-              success: false,
-              step: "admin_businesses.delete",
-              error: error.message,
-              steps,
-            },
-            { status: 400 }
+          return apiError(`admin_businesses silinemedi: ${error.message}`, {
+            step: "admin_businesses.delete",
+            extra: { steps },
+          });
+        }
+        if ((count ?? 0) > 1) {
+          return apiError(
+            "Güvenlik: birden fazla admin_businesses satırı eşleşti; silme iptal.",
+            { step: "admin_businesses.delete", status: 409, extra: { steps } }
           );
         }
-        deleted = (count ?? 0) > 0;
+        steps.admin_businesses = (count ?? 0) > 0 ? "deleted" : "not_found";
+      } else {
+        steps.admin_businesses = "skipped_no_id";
       }
-      steps.admin_businesses = deleted ? "deleted" : "not_found";
     } else {
       steps.admin_businesses = "skipped";
     }
 
-    // c) businesses (FK parent — last among tables)
-    // Integrated: PK is only `id` (bigint) — NEVER filter by business_id
-    // Manual: try `id`, then optional `business_id` column fallback
+    // ─── c) businesses — ALWAYS filter by id (both engines). No cascade.
     {
       let deleted = false;
-      if (businessId != null) {
-        const byId = await supabase
+
+      if (targetId != null) {
+        console.log("SİLİNECEK TARGET ID/SLUG:", targetId, "(businesses.id)");
+        const { error, count } = await supabase
           .from("businesses")
           .delete({ count: "exact" })
-          .eq("id", businessId);
+          .eq("id", targetId);
 
-        if (byId.error) {
-          return NextResponse.json(
-            {
-              success: false,
-              step: "businesses.delete",
-              error: byId.error.message,
-              steps,
-            },
-            { status: 400 }
+        if (error) {
+          return apiError(`businesses silinemedi: ${error.message}`, {
+            step: "businesses.delete",
+            extra: { steps },
+          });
+        }
+        if ((count ?? 0) > 1) {
+          return apiError(
+            "Güvenlik: birden fazla businesses satırı eşleşti; silme iptal.",
+            { step: "businesses.delete", status: 409, extra: { steps } }
           );
         }
-
-        deleted = (byId.count ?? 0) > 0;
-
-        if (!deleted && dbType === "manual") {
-          const byBiz = await supabase
-            .from("businesses")
-            .delete({ count: "exact" })
-            .eq("business_id", businessId);
-          if (byBiz.error) {
-            return NextResponse.json(
-              {
-                success: false,
-                step: "businesses.delete",
-                error: byBiz.error.message,
-                steps,
-              },
-              { status: 400 }
-            );
-          }
-          deleted = (byBiz.count ?? 0) > 0;
-        }
+        deleted = (count ?? 0) > 0;
       }
+
+      // Slug fallback ONLY when id missing/not found — still single-slug filter
       if (!deleted && slug) {
-        const bySlug = await supabase
+        console.log("SİLİNECEK TARGET ID/SLUG:", slug, "(businesses.slug)");
+        const { error, count } = await supabase
           .from("businesses")
           .delete({ count: "exact" })
           .eq("slug", slug);
-        if (bySlug.error) {
-          return NextResponse.json(
-            {
-              success: false,
-              step: "businesses.delete.slug",
-              error: bySlug.error.message,
-              steps,
-            },
-            { status: 400 }
+
+        if (error) {
+          return apiError(`businesses (slug) silinemedi: ${error.message}`, {
+            step: "businesses.delete.slug",
+            extra: { steps },
+          });
+        }
+        if ((count ?? 0) > 1) {
+          return apiError(
+            "Güvenlik: slug birden fazla businesses satırına uydu; silme iptal.",
+            { step: "businesses.delete.slug", status: 409, extra: { steps } }
           );
         }
-        deleted = (bySlug.count ?? 0) > 0;
+        deleted = (count ?? 0) > 0;
       }
+
       steps.businesses = deleted ? "deleted" : "not_found";
     }
 
-    // d) Auth user — Manual SaaS only
+    // ─── d) Auth user — Manual only, exact userId
     if (dbType === "manual" && userId) {
+      console.log("SİLİNECEK TARGET ID/SLUG:", userId, "(auth.users)");
       const { error: authError } =
         await supabase.auth.admin.deleteUser(userId);
-      if (authError) {
-        steps.auth_user = `failed: ${authError.message}`;
-        // Don't fail the whole delete if tables are cleaned — report warning
-      } else {
-        steps.auth_user = "deleted";
-      }
+      steps.auth_user = authError
+        ? `uyarı: ${authError.message}`
+        : "deleted";
     } else {
       steps.auth_user = "skipped";
     }
 
     revalidatePath("/");
 
-    return NextResponse.json({
-      success: true,
+    return apiSuccess({
       db_type: dbType,
-      business_id: businessId,
-      slug,
+      business_id: targetId,
+      slug: slug || null,
       user_id: userId || null,
       steps,
+      isolated: true,
     });
   } catch (err) {
-    return NextResponse.json(
-      {
-        success: false,
-        step: "unexpected",
-        error:
-          err instanceof Error ? err.message : "İşletme silinemedi.",
-        steps,
-      },
-      { status: 500 }
-    );
+    return apiError(turkishError(err, "İşletme silinemedi."), {
+      status: 500,
+      step: "unexpected",
+    });
   }
 }

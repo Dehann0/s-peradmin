@@ -75,7 +75,17 @@ export async function POST(request: Request) {
         );
       }
 
-      if (byId.data && byId.data.length > 0) {
+      if (byId.data && byId.data.length > 1) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `[${target_db}] Güvenlik: birden fazla kayıt eşleşti; kill-switch iptal.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      if (byId.data && byId.data.length === 1) {
         const row = byId.data[0];
         revalidatePath("/");
         return NextResponse.json({
@@ -89,7 +99,7 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2) Fallback: slug
+    // 2) Fallback: exact slug only
     if (slug) {
       const bySlug = await client
         .from("restaurant_settings")
@@ -101,13 +111,23 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             success: false,
-            error: `[${target_db}] slug="${slug}" fallback hatası: ${bySlug.error.message}`,
+            error: `[${target_db}] slug="${slug}" hatası: ${bySlug.error.message}`,
           },
           { status: 400 }
         );
       }
 
-      if (bySlug.data && bySlug.data.length > 0) {
+      if (bySlug.data && bySlug.data.length > 1) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `[${target_db}] Güvenlik: slug birden fazla kayda uydu; iptal.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      if (bySlug.data && bySlug.data.length === 1) {
         const row = bySlug.data[0];
         revalidatePath("/");
         return NextResponse.json({
