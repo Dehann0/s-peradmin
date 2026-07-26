@@ -141,8 +141,8 @@ export function HybridRestaurantList({
   return (
     <>
       <Card>
-        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <CardHeader className="flex w-full flex-col gap-4 space-y-0 md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0 flex-1">
             <CardTitle className="text-lg">Hibrit Dükkan Yönetimi</CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">
               Manuel SaaS ve Entegrasyonlu ERP12 veritabanları — aynı panelden
@@ -150,7 +150,7 @@ export function HybridRestaurantList({
           </div>
           <Button
             onClick={() => openCreate(tab)}
-            className="shrink-0 self-start sm:self-auto"
+            className="w-full shrink-0 md:w-auto"
           >
             <Plus className="size-4" />
             Add Restaurant
@@ -163,22 +163,31 @@ export function HybridRestaurantList({
             onValueChange={(v) => setTab(v as EngineType)}
             className="gap-0"
           >
-            <div className="px-5 pb-4">
-              <TabsList className="w-full max-w-full flex-wrap sm:w-fit">
-                <TabsTrigger value="manual" className="gap-2">
-                  Manuel SaaS
-                  <Badge variant="secondary" className="text-[10px]">
-                    {manual.restaurants.length}
-                  </Badge>
-                </TabsTrigger>
-                <TabsTrigger value="integrated" className="gap-2">
-                  Entegrasyonlu
-                  <Badge variant="secondary" className="text-[10px]">
-                    {integrated.restaurants.length}
-                  </Badge>
-                </TabsTrigger>
-              </TabsList>
-              <p className="mt-2 text-xs text-muted-foreground">
+            {/* Mobile: vertical stack · md+: compact row (desktop unchanged) */}
+            <div className="flex w-full flex-col space-y-3 px-5 pb-4 md:space-y-2">
+              <div className="w-full overflow-x-auto md:overflow-visible">
+                <TabsList className="grid h-auto w-full min-w-0 grid-cols-2 gap-1 md:inline-flex md:h-11 md:w-fit md:grid-cols-none">
+                  <TabsTrigger
+                    value="manual"
+                    className="w-full gap-1.5 px-2 text-xs sm:gap-2 sm:px-4 sm:text-sm md:w-auto"
+                  >
+                    <span className="truncate">Manuel SaaS</span>
+                    <Badge variant="secondary" className="shrink-0 text-[10px]">
+                      {manual.restaurants.length}
+                    </Badge>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="integrated"
+                    className="w-full gap-1.5 px-2 text-xs sm:gap-2 sm:px-4 sm:text-sm md:w-auto"
+                  >
+                    <span className="truncate">Entegrasyonlu</span>
+                    <Badge variant="secondary" className="shrink-0 text-[10px]">
+                      {integrated.restaurants.length}
+                    </Badge>
+                  </TabsTrigger>
+                </TabsList>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 {tab === "manual"
                   ? "Patiswiss vb. · MANUAL DB · qr.erp12van.com"
                   : "Tamara vb. · INTEGRATED DB · menu.erp12van.com"}
@@ -186,7 +195,7 @@ export function HybridRestaurantList({
             </div>
 
             <TabsContent value="manual">
-              <div className="mx-5 mb-4 flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mx-5 mb-4 flex w-auto flex-col gap-3 space-y-0 rounded-xl border border-primary/30 bg-primary/8 px-4 py-3 md:flex-row md:items-center md:justify-between">
                 <div className="flex min-w-0 items-start gap-3">
                   <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/15 text-primary">
                     <KeyRound className="size-4" />
@@ -199,7 +208,7 @@ export function HybridRestaurantList({
                       href={ADMIN_LOGIN_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-0.5 inline-flex items-center gap-1.5 break-all text-sm font-medium text-primary hover:underline"
+                      className="mt-0.5 inline-flex max-w-full items-center gap-1.5 break-all text-sm font-medium text-primary hover:underline"
                     >
                       {ADMIN_LOGIN_URL}
                       <ExternalLink className="size-3.5 shrink-0" />
@@ -209,12 +218,12 @@ export function HybridRestaurantList({
                     </p>
                   </div>
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex w-full shrink-0 flex-col gap-2 sm:flex-row md:w-auto">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="gap-1.5"
+                    className="w-full gap-1.5 md:w-auto"
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(ADMIN_LOGIN_URL);
@@ -230,7 +239,7 @@ export function HybridRestaurantList({
                   <Button
                     type="button"
                     size="sm"
-                    className="gap-1.5"
+                    className="w-full gap-1.5 md:w-auto"
                     onClick={() =>
                       window.open(ADMIN_LOGIN_URL, "_blank", "noopener,noreferrer")
                     }

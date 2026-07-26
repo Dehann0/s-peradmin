@@ -34,7 +34,7 @@ export function LogoutButton() {
       size="sm"
       onClick={handleLogout}
       disabled={pending}
-      className="gap-1.5 border-border/80"
+      className="w-full gap-1.5 border-border/80 sm:w-auto"
     >
       {pending ? (
         <Loader2 className="size-3.5 animate-spin" />
