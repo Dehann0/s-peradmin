@@ -416,7 +416,7 @@ export async function POST(request: Request) {
     let settingsRow: Record<string, unknown> | null = null;
 
     if (engine === "integrated") {
-      // Allowlisted fields only — NEVER id, maps_url, phone, wifi, about, address
+      // Allowlisted fields only — NEVER id, maps_url, phone, wifi, description, address
       const createdBusinessId = Number(businessId);
       const integratedSettings: Record<string, unknown> = {
         business_id: createdBusinessId,
@@ -471,6 +471,8 @@ export async function POST(request: Request) {
         instagram_url,
         phone: body.phone?.trim() || null,
         wifi_password: body.wifi_password?.trim() || null,
+        // Real DB column — never `about`
+        description: body.description?.trim() || null,
         maps_url:
           (
             body.googleMapsUrl ||
@@ -480,6 +482,7 @@ export async function POST(request: Request) {
           ).trim() || null,
         ...licensePatch,
       };
+      delete settingsPayload.about;
       stripSettingsIdentity(settingsPayload);
 
       const { data, error } = await supabase

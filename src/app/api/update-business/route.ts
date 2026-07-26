@@ -38,6 +38,9 @@ type UpdateBody = {
   yoltarifi_url?: string | null;
   degerlendirmeUrl?: string | null;
   degerlendirme_url?: string | null;
+  /** Manual: restaurant_settings.description */
+  description?: string | null;
+  /** @deprecated use description */
   about?: string | null;
   address?: string | null;
   license_start?: string | null;
@@ -126,7 +129,7 @@ async function handleUpdate(request: Request) {
     }
 
     if (dbType === "integrated") {
-      // Allowed integrated fields only — NEVER maps_url / phone / wifi / about / address
+      // Allowed integrated fields only — NEVER maps / phone / wifi / description / address
       const logoIncoming =
         body.logoUrl !== undefined
           ? body.logoUrl
@@ -164,6 +167,7 @@ async function handleUpdate(request: Request) {
       delete settingsPatch.phone;
       delete settingsPatch.wifi_password;
       delete settingsPatch.about;
+      delete settingsPatch.description;
       delete settingsPatch.address;
     } else {
       // Manual SaaS fields
@@ -173,9 +177,17 @@ async function handleUpdate(request: Request) {
       if (body.wifi_password !== undefined) {
         settingsPatch.wifi_password = body.wifi_password?.trim() || null;
       }
-      if (body.about !== undefined) {
-        settingsPatch.about = body.about?.trim() || null;
+      // Real DB column is `description` — never write `about`
+      const descriptionIncoming =
+        body.description !== undefined
+          ? body.description
+          : body.about !== undefined
+            ? body.about
+            : undefined;
+      if (descriptionIncoming !== undefined) {
+        settingsPatch.description = descriptionIncoming?.trim() || null;
       }
+      delete settingsPatch.about;
       if (body.address !== undefined) {
         settingsPatch.address = body.address?.trim() || null;
       }

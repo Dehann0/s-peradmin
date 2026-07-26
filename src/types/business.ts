@@ -22,7 +22,8 @@ export type RestaurantSettings = {
   yoltarifi_url?: string | null;
   /** DB column is değerlendirme_url (Turkish ğ) */
   degerlendirme_url?: string | null;
-  about?: string | null;
+  /** Manual SaaS: restaurant_settings.description (Hakkında) */
+  description?: string | null;
   address?: string | null;
   /** Integrated start (timestamptz) · also general created marker */
   created_at?: string | null;
@@ -54,6 +55,8 @@ export type CreateBusinessPayload = {
   googleMapsUrl?: string;
   google_maps_url?: string;
   maps_url?: string;
+  /** Manual: maps to restaurant_settings.description */
+  description?: string;
   logoUrl?: string;
   logo_url?: string;
   yolTarifiUrl?: string;

@@ -47,7 +47,7 @@ type FormState = {
   logoUrl: string;
   yolTarifiUrl: string;
   degerlendirmeUrl: string;
-  about: string;
+  description: string;
   address: string;
   license_start: string;
   license_end: string;
@@ -69,7 +69,7 @@ function emptyForm(): FormState {
     logoUrl: "",
     yolTarifiUrl: "",
     degerlendirmeUrl: "",
-    about: "",
+    description: "",
     address: "",
     license_start: range.start,
     license_end: range.end,
@@ -94,7 +94,7 @@ function fromRestaurant(restaurant: RestaurantSettings): FormState {
     logoUrl: restaurant.logo_url || "",
     yolTarifiUrl: restaurant.yoltarifi_url || "",
     degerlendirmeUrl: restaurant.degerlendirme_url || "",
-    about: restaurant.about || "",
+    description: restaurant.description || "",
     address: restaurant.address || "",
     license_start:
       toDateInputValue(restaurant.license_start) || range.start,
@@ -237,8 +237,8 @@ export function EditBusinessDialog({
       if (norm(form.googleMapsUrl) !== norm(initial.googleMapsUrl)) {
         patch.googleMapsUrl = form.googleMapsUrl.trim() || null;
       }
-      if (norm(form.about) !== norm(initial.about)) {
-        patch.about = form.about.trim() || null;
+      if (norm(form.description) !== norm(initial.description)) {
+        patch.description = form.description.trim() || null;
       }
       if (norm(form.address) !== norm(initial.address)) {
         patch.address = form.address.trim() || null;
@@ -543,11 +543,13 @@ export function EditBusinessDialog({
                 </div>
 
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_about">Hakkında</Label>
+                  <Label htmlFor="edit_description">Hakkında</Label>
                   <Input
-                    id="edit_about"
-                    value={form.about}
-                    onChange={(e) => updateField("about", e.target.value)}
+                    id="edit_description"
+                    value={form.description}
+                    onChange={(e) =>
+                      updateField("description", e.target.value)
+                    }
                     placeholder="Restoran hakkında…"
                   />
                 </div>

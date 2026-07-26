@@ -41,6 +41,7 @@ type FormState = {
   phone: string;
   wifi_password: string;
   googleMapsUrl: string;
+  description: string;
   logoUrl: string;
   yolTarifiUrl: string;
   degerlendirmeUrl: string;
@@ -63,6 +64,7 @@ function makeEmptyForm(engine: EngineType = "manual"): FormState {
     phone: "",
     wifi_password: "",
     googleMapsUrl: "",
+    description: "",
     logoUrl: "",
     yolTarifiUrl: "",
     degerlendirmeUrl: "",
@@ -131,6 +133,7 @@ export function BusinessFormDialog({
                 phone: form.phone || undefined,
                 wifi_password: form.wifi_password || undefined,
                 googleMapsUrl: form.googleMapsUrl || undefined,
+                description: form.description || undefined,
               }
             : {
                 logoUrl: form.logoUrl || undefined,
@@ -430,6 +433,18 @@ export function BusinessFormDialog({
                       value={form.googleMapsUrl}
                       onChange={(e) =>
                         updateField("googleMapsUrl", e.target.value)
+                      }
+                    />
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="description">Hakkında</Label>
+                    <Input
+                      id="description"
+                      placeholder="Restoran hakkında…"
+                      value={form.description}
+                      onChange={(e) =>
+                        updateField("description", e.target.value)
                       }
                     />
                   </div>
