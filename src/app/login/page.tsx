@@ -1,8 +1,9 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock, Shield } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,11 +69,18 @@ export default function LoginPage() {
 
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-4 flex size-14 items-center justify-center rounded-2xl border border-primary/35 bg-primary/10 shadow-[0_0_40px_rgba(61,214,198,0.25)]">
-            <Shield className="size-7 text-primary" />
+          <div className="mb-4 relative size-20 overflow-hidden rounded-full border border-border/70 bg-white shadow-[0_0_40px_rgba(61,214,198,0.2)]">
+            <Image
+              src="/eniaclogo.png"
+              alt="ENIAC ERP 12"
+              width={80}
+              height={80}
+              className="size-full object-cover"
+              priority
+            />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Bilişimci Panel
+            eniac bilişim qr sistemi
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
             Super Admin · Güvenli giriş

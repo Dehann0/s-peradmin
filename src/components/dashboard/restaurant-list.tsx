@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Copy,
   ExternalLink,
+  FileArchive,
   KeyRound,
   Plus,
   Search,
@@ -22,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { RestaurantRow } from "@/components/dashboard/restaurant-row";
 import { BusinessFormDialog } from "@/components/dashboard/business-form-dialog";
 import { getLicenseCountdown } from "@/lib/license";
+import { cn } from "@/lib/utils";
 
 type EngineBucket = {
   restaurants: RestaurantSettings[];
@@ -325,7 +328,7 @@ export function DashboardStats({
   ];
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
       {stats.map((stat) => (
         <Card key={stat.label} className="py-4">
           <CardContent className="flex flex-col gap-1">
@@ -343,6 +346,29 @@ export function DashboardStats({
           </CardContent>
         </Card>
       ))}
+
+      <Link href="/entegrasyon" className="block h-full">
+        <Card
+          className={cn(
+            "h-full py-4 transition-colors hover:border-primary/40 hover:bg-primary/5"
+          )}
+        >
+          <CardContent className="flex h-full flex-col gap-1">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Entegrasyon Dosyası
+            </p>
+            <div className="mt-1 flex items-center gap-2">
+              <FileArchive className="size-7 text-primary" />
+              <p className="text-xl font-semibold tracking-tight text-primary">
+                İndir
+              </p>
+            </div>
+            <p className="mt-auto line-clamp-2 text-xs text-muted-foreground">
+              ENİAC QR paketi + SQL
+            </p>
+          </CardContent>
+        </Card>
+      </Link>
     </div>
   );
 }

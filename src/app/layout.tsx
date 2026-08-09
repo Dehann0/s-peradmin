@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Bilişimci Panel · Super Admin",
+  title: "eniac bilişim qr sistemi · Super Admin",
   description:
     "Central license and orchestration hub for multi-tenant QR Menu SaaS",
 };
