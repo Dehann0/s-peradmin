@@ -14,6 +14,7 @@ export type RestaurantSettings = {
   primary_color?: string | null;
   secondary_color?: string | null;
   instagram_url?: string | null;
+  whatsapp_complaint_phone?: string | null;
   phone?: string | null;
   wifi_password?: string | null;
   maps_url?: string | null;
@@ -50,6 +51,8 @@ export type CreateBusinessPayload = {
   secondary_color?: string;
   instagramUrl?: string;
   instagram_url?: string;
+  whatsappComplaintPhone?: string;
+  whatsapp_complaint_phone?: string;
   phone?: string;
   wifi_password?: string;
   googleMapsUrl?: string;

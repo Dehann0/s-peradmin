@@ -264,6 +264,12 @@ export async function POST(request: Request) {
   const secondary_color = (body.secondary_color || DEFAULT_SECONDARY).trim();
   const instagram_url =
     (body.instagramUrl || body.instagram_url || "").trim() || null;
+  const whatsapp_complaint_phone =
+    (
+      body.whatsappComplaintPhone ||
+      body.whatsapp_complaint_phone ||
+      ""
+    ).trim() || null;
   const logo_url = (body.logoUrl || body.logo_url || "").trim() || null;
   const yoltarifi_url =
     (body.yolTarifiUrl || body.yoltarifi_url || "").trim() || null;
@@ -428,6 +434,7 @@ export async function POST(request: Request) {
         video_url,
         logo_url,
         instagram_url,
+        whatsapp_complaint_phone,
         yoltarifi_url,
         [DB_DEGERLENDIRME_URL]: degerlendirme_url,
         ...licensePatch,
@@ -469,6 +476,7 @@ export async function POST(request: Request) {
         secondary_color,
         video_url,
         instagram_url,
+        whatsapp_complaint_phone,
         phone: body.phone?.trim() || null,
         wifi_password: body.wifi_password?.trim() || null,
         // Real DB column — never `about`

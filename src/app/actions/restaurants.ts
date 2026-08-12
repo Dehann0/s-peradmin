@@ -54,6 +54,8 @@ function normalizeRestaurant(
     primary_color: (row.primary_color as string | null) ?? null,
     secondary_color: (row.secondary_color as string | null) ?? null,
     instagram_url: (row.instagram_url as string | null) ?? null,
+    whatsapp_complaint_phone:
+      (row.whatsapp_complaint_phone as string | null) ?? null,
     phone: (row.phone as string | null) ?? null,
     wifi_password: (row.wifi_password as string | null) ?? null,
     maps_url: maps,

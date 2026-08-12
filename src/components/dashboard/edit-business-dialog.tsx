@@ -41,6 +41,7 @@ type FormState = {
   primary_color: string;
   secondary_color: string;
   instagram_url: string;
+  whatsapp_complaint_phone: string;
   phone: string;
   wifi_password: string;
   googleMapsUrl: string;
@@ -63,6 +64,7 @@ function emptyForm(): FormState {
     primary_color: "#4c7a70",
     secondary_color: "#4A5D4E",
     instagram_url: "",
+    whatsapp_complaint_phone: "",
     phone: "",
     wifi_password: "",
     googleMapsUrl: "",
@@ -87,6 +89,7 @@ function fromRestaurant(restaurant: RestaurantSettings): FormState {
     primary_color: restaurant.primary_color || "#4c7a70",
     secondary_color: restaurant.secondary_color || "#4A5D4E",
     instagram_url: restaurant.instagram_url || "",
+    whatsapp_complaint_phone: restaurant.whatsapp_complaint_phone || "",
     phone: restaurant.phone || "",
     wifi_password: restaurant.wifi_password || "",
     googleMapsUrl:
@@ -219,6 +222,13 @@ export function EditBusinessDialog({
     }
     if (norm(form.instagram_url) !== norm(initial.instagram_url)) {
       patch.instagramUrl = form.instagram_url.trim() || null;
+    }
+    if (
+      norm(form.whatsapp_complaint_phone) !==
+      norm(initial.whatsapp_complaint_phone)
+    ) {
+      patch.whatsappComplaintPhone =
+        form.whatsapp_complaint_phone.trim() || null;
     }
     if (norm(form.license_start) !== norm(initial.license_start)) {
       patch.license_start = form.license_start || null;
@@ -499,6 +509,21 @@ export function EditBusinessDialog({
                 placeholder="https://instagram.com/..."
                 value={form.instagram_url}
                 onChange={(e) => updateField("instagram_url", e.target.value)}
+              />
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="edit_whatsapp_complaint_phone">
+                WhatsApp Şikayet Hattı
+              </Label>
+              <Input
+                id="edit_whatsapp_complaint_phone"
+                type="tel"
+                placeholder="Örn: 905xxxxxxxxx (Başında + olmadan ülke koduyla giriniz)"
+                value={form.whatsapp_complaint_phone}
+                onChange={(e) =>
+                  updateField("whatsapp_complaint_phone", e.target.value)
+                }
               />
             </div>
 

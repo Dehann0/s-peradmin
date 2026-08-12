@@ -27,6 +27,8 @@ type UpdateBody = {
   video_url?: string | null;
   instagramUrl?: string | null;
   instagram_url?: string | null;
+  whatsappComplaintPhone?: string | null;
+  whatsapp_complaint_phone?: string | null;
   phone?: string | null;
   wifi_password?: string | null;
   googleMapsUrl?: string | null;
@@ -122,6 +124,16 @@ async function handleUpdate(request: Request) {
           : undefined;
     if (instagramIncoming !== undefined) {
       settingsPatch.instagram_url = instagramIncoming?.trim() || null;
+    }
+    const whatsappIncoming =
+      body.whatsappComplaintPhone !== undefined
+        ? body.whatsappComplaintPhone
+        : body.whatsapp_complaint_phone !== undefined
+          ? body.whatsapp_complaint_phone
+          : undefined;
+    if (whatsappIncoming !== undefined) {
+      settingsPatch.whatsapp_complaint_phone =
+        whatsappIncoming?.trim() || null;
     }
     if (body.video_url !== undefined) {
       // Exact URL from client/DB — no silent stock swap

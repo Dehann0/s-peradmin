@@ -38,6 +38,7 @@ type FormState = {
   primary_color: string;
   secondary_color: string;
   instagram_url: string;
+  whatsapp_complaint_phone: string;
   phone: string;
   wifi_password: string;
   googleMapsUrl: string;
@@ -61,6 +62,7 @@ function makeEmptyForm(engine: EngineType = "manual"): FormState {
     primary_color: "#4c7a70",
     secondary_color: "#4A5D4E",
     instagram_url: "",
+    whatsapp_complaint_phone: "",
     phone: "",
     wifi_password: "",
     googleMapsUrl: "",
@@ -126,6 +128,8 @@ export function BusinessFormDialog({
           primary_color: form.primary_color,
           secondary_color: form.secondary_color,
           instagramUrl: form.instagram_url || undefined,
+          whatsappComplaintPhone:
+            form.whatsapp_complaint_phone || undefined,
           license_start: form.license_start || undefined,
           license_end: form.license_end || undefined,
           ...(isManual
@@ -391,6 +395,21 @@ export function BusinessFormDialog({
                   value={form.instagram_url}
                   onChange={(e) =>
                     updateField("instagram_url", e.target.value)
+                  }
+                />
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="whatsapp_complaint_phone">
+                  WhatsApp Şikayet Hattı
+                </Label>
+                <Input
+                  id="whatsapp_complaint_phone"
+                  type="tel"
+                  placeholder="Örn: 905xxxxxxxxx (Başında + olmadan ülke koduyla giriniz)"
+                  value={form.whatsapp_complaint_phone}
+                  onChange={(e) =>
+                    updateField("whatsapp_complaint_phone", e.target.value)
                   }
                 />
               </div>
